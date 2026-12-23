@@ -66,12 +66,37 @@ ai:
       batch-lease-seconds: ${NEVERMISS_AI_BATCH_LEASE_SECONDS:300}
       max-attempts: ${NEVERMISS_AI_BATCH_MAX_ATTEMPTS:3}
 
-knife4j:
-  setting:
-    language: zh_cn
-  enable: true
+# Actuator 端点暴露收紧：默认仅暴露 health/info 且不输出敏感健康详情。
+management:
+  endpoints:
+    web:
+      exposure:
+        include: ${NEVERMISS_ACTUATOR_EXPOSED_ENDPOINTS:health,info}
+  endpoint:
+    health:
+      show-details: ${NEVERMISS_ACTUATOR_HEALTH_SHOW_DETAILS:never}
+
+# Swagger / OpenAPI 默认关闭（fail-closed）；使用 dev/local profile 时自动开启（见下方 profile 段）。
+springdoc:
+  api-docs:
+    enabled: ${NEVERMISS_OPENAPI_ENABLED:false}
+  swagger-ui:
+    enabled: ${NEVERMISS_OPENAPI_ENABLED:false}
 
 nevermiss:
+  security:
+    cors:
+      # 允许跨域的 Origin 白名单（逗号分隔），禁止通配符 *。
+      # 默认仅允许本地开发回环地址；生产部署请显式配置为前端域名（如 https://app.example.com）。
+      allowed-origins: ${NEVERMISS_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080}
+    actuator:
+      # 允许匿名 GET 访问的 Actuator 端点白名单（仅支持 health / info，禁止 * 或 env/beans 等敏感端点）。
+      # 设为留空可要求全部 /actuator/** 鉴权。
+      public-endpoints: ${NEVERMISS_ACTUATOR_PUBLIC_ENDPOINTS:health,info}
+    openapi:
+      # 是否允许匿名访问 /v3/api-docs/** 与 /swagger-ui/**。
+      # 留空时按 profile 自动判定：dev/local 默认开启，prod 或默认 profile 关闭（需鉴权）。
+      public-access: ${NEVERMISS_OPENAPI_PUBLIC_ACCESS:}
   service:
     # /internal/** 服务间调用的共享密钥（助理工具使用）。
     # Fail-closed：未设置时所有内部端点都会被拒绝。
@@ -83,3 +108,16 @@ nevermiss:
       backup-confirmed: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_BACKUP_CONFIRMED:false}
       audit-file: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_AUDIT_FILE:}
       exit-after-run: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_EXIT_AFTER_RUN:false}
+
+---
+# 本地开发 profile（启动参数：--spring.profiles.active=dev 或 SPRING_PROFILES_ACTIVE=dev）
+spring:
+  config:
+    activate:
+      on-profile: dev | local
+
+springdoc:
+  api-docs:
+    enabled: ${NEVERMISS_OPENAPI_ENABLED:true}
+  swagger-ui:
+    enabled: ${NEVERMISS_OPENAPI_ENABLED:true}

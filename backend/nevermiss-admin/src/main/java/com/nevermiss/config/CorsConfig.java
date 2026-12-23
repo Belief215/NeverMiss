@@ -1,13 +1,13 @@
 package com.nevermiss.config;
 
-
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
@@ -16,10 +16,23 @@ public class CorsConfig {
 
     private static final List<String> ALLOWED_METHODS = List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
 
+    private final SecurityBaselineProperties securityBaselineProperties;
+
+    @Autowired
+    public CorsConfig(SecurityBaselineProperties securityBaselineProperties) {
+        this.securityBaselineProperties = securityBaselineProperties;
+    }
+
+    public CorsConfig() {
+        this(new SecurityBaselineProperties());
+    }
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> allowedOrigins = securityBaselineProperties.resolvedCorsAllowedOrigins();
+
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of("*"));
+        configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(ALLOWED_METHODS);
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
@@ -32,14 +45,16 @@ public class CorsConfig {
 
     @Bean
     public WebMvcConfigurer corsConfigurer() {
+        List<String> allowedOrigins = securityBaselineProperties.resolvedCorsAllowedOrigins();
         return new WebMvcConfigurer() {
             @Override
             public void addCorsMappings(CorsRegistry registry) {
                 registry.addMapping("/**")
-                        .allowedOriginPatterns("*") // 允许所有来源（开发阶段）
+                        .allowedOrigins(allowedOrigins.toArray(String[]::new))
                         .allowedMethods(ALLOWED_METHODS.toArray(String[]::new))
                         .allowedHeaders("*")
-                        .allowCredentials(true);
+                        .allowCredentials(true)
+                        .maxAge(3600L);
             }
         };
     }
