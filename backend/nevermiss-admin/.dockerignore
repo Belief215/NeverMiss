@@ -1,0 +1,10 @@
+target/
+.git/
+.idea/
+*.iml
+*.log
+hs_err_pid*.log
+src/main/resources/application.yml
+src/main/resources/application-*.yml
+!src/main/resources/application.example.yml
+home_test_data.sql

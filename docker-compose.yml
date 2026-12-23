@@ -1,0 +1,139 @@
+# NeverMiss 本地开发一键启动配置（MySQL + Redis + MinIO + AI 服务 + Java 后端）。
+#
+# 注意：
+#   - 仅用于本地开发与快速体验，不作为生产级编排方案。
+#   - 所有敏感凭据均通过根目录 `.env` 注入（由 `.env.example` 复制生成，已 gitignore）。
+#   - 移动端（mobile/）不进 Compose，请在本机使用 Flutter 启动并连接 http://127.0.0.1:8080。
+#   - MySQL / Redis / MinIO 仅在 Compose 内部网络通信，不默认暴露到宿主机端口，避免端口冲突并收敛暴露面。
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中配置 MYSQL_ROOT_PASSWORD（见 .env.example）}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-never-miss}
+      MYSQL_USER: ${MYSQL_USER:-nevermiss}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中配置 MYSQL_PASSWORD（见 .env.example）}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - nevermiss-mysql-data:/var/lib/mysql
+      # 首次初始化空数据卷时自动建表并导入合成演示账号（13800138000）
+      - ./backend/nevermiss-admin/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - nevermiss-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: ${MINIO_IMAGE:-bitnamilegacy/minio:2025.7.23-debian-12-r5}
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?请在 .env 中配置 MINIO_ROOT_USER（见 .env.example）}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?请在 .env 中配置 MINIO_ROOT_PASSWORD（见 .env.example）}
+      MINIO_DEFAULT_BUCKETS: ${MINIO_BUCKET:-nevermiss-bucket}
+      TZ: Asia/Shanghai
+    volumes:
+      - nevermiss-minio-data:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  ai:
+    build:
+      context: ./nevermiss-flashwake-ai
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${AI_HOST_PORT:-8000}:8000"
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_CHAT_MODEL: ${DEEPSEEK_CHAT_MODEL:-deepseek-v4-flash}
+      DEEPSEEK_TIMEOUT_SECONDS: ${DEEPSEEK_TIMEOUT_SECONDS:-60}
+      BACKEND_API_URL: http://backend:8080
+      SERVICE_INTERNAL_TOKEN: ${NEVERMISS_SERVICE_TOKEN:?请在 .env 中配置 NEVERMISS_SERVICE_TOKEN（见 .env.example）}
+      ASSISTANT_TOOL_TIMEOUT_SECONDS: ${ASSISTANT_TOOL_TIMEOUT_SECONDS:-10}
+      TZ: Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend/nevermiss-admin
+      dockerfile: Dockerfile
+      args:
+        WITH_LIBREOFFICE: ${WITH_LIBREOFFICE:-false}
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8080}:8080"
+    environment:
+      SPRING_CONFIG_LOCATION: classpath:/application.example.yml
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      NEVERMISS_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-never-miss}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+      NEVERMISS_DB_USERNAME: ${MYSQL_USER:-nevermiss}
+      NEVERMISS_DB_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中配置 MYSQL_PASSWORD（见 .env.example）}
+      NEVERMISS_REDIS_HOST: redis
+      NEVERMISS_REDIS_PORT: 6379
+      NEVERMISS_REDIS_DATABASE: 0
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?请在 .env 中配置 MINIO_ROOT_USER（见 .env.example）}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?请在 .env 中配置 MINIO_ROOT_PASSWORD（见 .env.example）}
+      MINIO_BUCKET: ${MINIO_BUCKET:-nevermiss-bucket}
+      NEVERMISS_JWT_SECRET: ${NEVERMISS_JWT_SECRET:?请在 .env 中配置 NEVERMISS_JWT_SECRET（见 .env.example）}
+      NEVERMISS_JWT_EXPIRATION: ${NEVERMISS_JWT_EXPIRATION:-86400}
+      NEVERMISS_SERVICE_TOKEN: ${NEVERMISS_SERVICE_TOKEN:?请在 .env 中配置 NEVERMISS_SERVICE_TOKEN（见 .env.example）}
+      FEISHU_MESSAGE_ENABLED: ${FEISHU_MESSAGE_ENABLED:-false}
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+      NEVERMISS_AI_ANALYZE_GROUP_MESSAGES_URL: http://ai:8000/api/analyze_group_messages
+      NEVERMISS_AI_ASSISTANT_CHAT_URL: http://ai:8000/api/assistant/chat
+      NEVERMISS_AI_ASSISTANT_CHAT_STREAM_URL: http://ai:8000/api/assistant/chat/stream
+      NEVERMISS_AI_DAILY_SUMMARY_URL: http://ai:8000/api/generate_daily_summary
+      NEVERMISS_AI_MARKDOWN_SUMMARY_URL: http://ai:8000/api/summarize
+      NEVERMISS_CORS_ALLOWED_ORIGINS: ${NEVERMISS_CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080}
+      TZ: Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+volumes:
+  nevermiss-mysql-data:
+  nevermiss-redis-data:
+  nevermiss-minio-data:

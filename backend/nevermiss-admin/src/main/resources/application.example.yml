@@ -39,10 +39,12 @@ jwt:
   secret: ${NEVERMISS_JWT_SECRET:}
   expiration: ${NEVERMISS_JWT_EXPIRATION:86400}
 
-# 飞书应用配置。app-id / app-secret 均从环境变量读取。
+# 飞书应用配置。app-id / app-secret 均从环境变量读取；无飞书凭据本地启动时可设 FEISHU_MESSAGE_ENABLED=false。
 feishu:
   app-id: ${FEISHU_APP_ID:}
   app-secret: ${FEISHU_APP_SECRET:}
+  message:
+    enabled: ${FEISHU_MESSAGE_ENABLED:true}
 
 mybatis-plus:
   configuration:
@@ -59,6 +61,7 @@ ai:
   service:
     analyze-group-messages-url: ${NEVERMISS_AI_ANALYZE_GROUP_MESSAGES_URL:http://127.0.0.1:8000/api/analyze_group_messages}
     assistant-chat-url: ${NEVERMISS_AI_ASSISTANT_CHAT_URL:http://127.0.0.1:8000/api/assistant/chat}
+    assistant-chat-stream-url: ${NEVERMISS_AI_ASSISTANT_CHAT_STREAM_URL:http://127.0.0.1:8000/api/assistant/chat/stream}
     daily-summary-url: ${NEVERMISS_AI_DAILY_SUMMARY_URL:http://127.0.0.1:8000/api/generate_daily_summary}
     markdown-summary-url: ${NEVERMISS_AI_MARKDOWN_SUMMARY_URL:http://127.0.0.1:8000/api/summarize}
     request-timeout-ms: ${NEVERMISS_AI_REQUEST_TIMEOUT_MS:90000}
