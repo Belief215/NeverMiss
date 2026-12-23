@@ -33,6 +33,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
         "spring.datasource.username=root",
         "spring.datasource.password=",
+        "spring.flyway.enabled=false",
         "spring.data.redis.host=127.0.0.1",
         "spring.data.redis.port=6379",
         "spring.data.redis.database=0",

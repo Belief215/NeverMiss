@@ -179,14 +179,22 @@ sequenceDiagram
 - `raw_message`：原始消息流水
 - `extracted_item`：AI 提取后的结构化结果
 
-初始化 SQL 见 [`init.sql`](./init.sql)。
+## 数据库迁移（Flyway）
+
+表结构由 **Flyway**（Spring Boot 3.5.7 托管 `11.7.2`，`flyway-core` + `flyway-mysql`）统一管理，迁移脚本位于 [`src/main/resources/db/migration/`](./src/main/resources/db/migration/)：
+
+- **基线脚本**：[`V1__baseline_schema.sql`](./src/main/resources/db/migration/V1__baseline_schema.sql) 锁定现有全部 16 张业务表（纯结构 DDL，不硬编码库名、不含 `DROP TABLE`、不含演示种子数据）。
+- **全新空库**：先创建空库（`utf8mb4_unicode_ci`），启动后端即自动执行 `V1` 及后续增量脚本并在 `flyway_schema_history` 记录版本。
+- **存量库平滑接入**：默认开启 `spring.flyway.baseline-on-migrate=true`（`NEVERMISS_FLYWAY_BASELINE_ON_MIGRATE`）且 `baseline-version=1`。对已通过旧版 `init.sql` 建表且无 `flyway_schema_history` 的存量库，首次启动会自动打基线版本 `1` 并**跳过 `V1`**，零数据破坏；后续新增 `V2__*.sql` 时自动按序增量执行。
+- **演示种子隔离**：合成演示账号 `13800138000` 位于 [`src/main/resources/db/dev-seed/R__dev_seed_demo_account.sql`](./src/main/resources/db/dev-seed/R__dev_seed_demo_account.sql)，仅在 `dev`/`local` profile 或显式指定 `NEVERMISS_FLYWAY_LOCATIONS` 包含 `classpath:db/dev-seed`（如本地 Docker Compose）时加载；默认/生产配置绝不注入演示账号。也可通过命令行手动幂等执行 [`seed-demo.sql`](./seed-demo.sql)。
+- **增量演进与回滚约定**：严禁修改已合并的历史 `V*.sql`（Flyway 校验和会拦截篡改）；MySQL DDL 触发隐式提交，生产变更遵循 **变更前备份 + Expand-and-Contract + 前滚修复（新增 `V(n+1)` 脚本）**。
 
 ## 本地运行前提
 
 启动项目前，需要准备以下依赖与环境：
 
 - JDK 21（Spring Boot 3.5.7 要求 JDK 17+，本项目 `pom.xml` 配置为 Java 21），支持直接使用仓库内置 `./mvnw`
-- MySQL 8.0+：先导入 [`init.sql`](./init.sql) 建库建表（已内置合成演示账号 `13800138000` 及绑定平台身份）；若库已初始化，可单独幂等执行 [`seed-demo.sql`](./seed-demo.sql)
+- MySQL 8.0+：创建空库后由后端启动时经 Flyway 自动建表；本地开发使用 `dev` profile 会自动注入合成演示账号 `13800138000`，也可单独幂等执行 [`seed-demo.sql`](./seed-demo.sql)
 - Redis 7+（用于 Redis Stream 缓冲与 Redisson 分布式锁，默认 `127.0.0.1:6379`）
 - MinIO（对象存储，用于文件上传与文档生成产物存储，默认 `http://127.0.0.1:9000`）
 - 飞书应用配置（通过环境变量 `FEISHU_APP_ID` / `FEISHU_APP_SECRET` 注入）

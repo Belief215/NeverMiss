@@ -90,5 +90,5 @@ NO_PROXY="localhost,127.0.0.1" ALL_PROXY= all_proxy= HTTP_PROXY= http_proxy= HTT
 
 - **禁止提交敏感与本机文件**：不得提交 `application.yml`、`.env`、`local.properties`、`key.properties`、`*.jks`/`*.keystore`/`*.p12`/`*.pem`/`*.key`、`google-services.json`、`GoogleService-Info.plist`、`.idea/` 或真实个人手机号/业务数据。
 - **使用合成测试数据**：新增测试或示例请统一使用回环地址（`127.0.0.1`）与合成占位数据（如 `13800138000`、`example.com`）。
-- **DDL 同步更新**：涉及数据库表结构变更时，请同步更新 [`backend/nevermiss-admin/init.sql`](./backend/nevermiss-admin/init.sql)（及必要的幂等合成种子 [`backend/nevermiss-admin/seed-demo.sql`](./backend/nevermiss-admin/seed-demo.sql)）。
+- **DDL 增量迁移**：涉及数据库表结构变更时，请在 [`backend/nevermiss-admin/src/main/resources/db/migration/`](./backend/nevermiss-admin/src/main/resources/db/migration/) 下新增顺序编号的 Flyway 脚本（`V<version>__<description>.sql`），**禁止修改已合并的历史迁移脚本**；如需更新合成测试种子，请同步维护 `db/dev-seed/R__dev_seed_demo_account.sql` 与 [`backend/nevermiss-admin/seed-demo.sql`](./backend/nevermiss-admin/seed-demo.sql)。
 - **开源协议**：所有提交至本仓库的贡献均默认按根目录 [`LICENSE`](./LICENSE)（**Apache-2.0**）发布。

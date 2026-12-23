@@ -52,7 +52,7 @@ flutter test
 
 `integration_test/` 下的用例会连接真实后端并执行完整交互链路：
 
-1. 启动本机后端（`http://127.0.0.1:8080`），并确保数据库已导入 `backend/nevermiss-admin/init.sql`（或 `seed-demo.sql`）中的合成测试账号 `13800138000`。
+1. 启动本机后端（`http://127.0.0.1:8080`，Flyway 自动完成建表），并确保已通过 `dev` profile / Docker Compose 开发种子或手工执行 `backend/nevermiss-admin/seed-demo.sql` 导入合成测试账号 `13800138000`。
 2. 默认测试手机号由 [`integration_test/support/test_account.dart`](./integration_test/support/test_account.dart) 提供，默认值为 `13800138000`；如需覆盖，传入 `--dart-define=NM_TEST_MOBILE=<合成测试号>`：
 
 ```bash

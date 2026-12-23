@@ -24,12 +24,13 @@ class MultiPlatformIdentitySchemaTest {
     }
 
     @Test
-    void initSqlContainsPhaseOneSchema() throws IOException {
-        String initSql = Files.readString(Path.of("init.sql"));
+    void baselineSchemaContainsPhaseOneSchema() throws IOException {
+        String schemaSql = Files.readString(
+                Path.of("src/main/resources/db/migration/V1__baseline_schema.sql"));
 
-        assertTrue(initSql.contains("CREATE TABLE `sys_account`"));
-        assertTrue(initSql.contains("UNIQUE KEY `uk_mobile` (`mobile`)"));
-        assertTrue(initSql.contains("`account_id` bigint(20) DEFAULT NULL"));
-        assertTrue(initSql.contains("KEY `idx_account_id` (`account_id`)"));
+        assertTrue(schemaSql.contains("CREATE TABLE `sys_account`"));
+        assertTrue(schemaSql.contains("UNIQUE KEY `uk_mobile` (`mobile`)"));
+        assertTrue(schemaSql.contains("`account_id` bigint(20) DEFAULT NULL"));
+        assertTrue(schemaSql.contains("KEY `idx_account_id` (`account_id`)"));
     }
 }

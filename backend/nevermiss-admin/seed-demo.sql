@@ -3,16 +3,15 @@
 --
 -- 说明：
 --   后端 loginByMobile 要求 sys_account 与至少一条 status <> 0 的 sys_user
---   平台身份记录已存在。本脚本按 init.sql 既有表结构预置合成账号 13800138000
---   及其绑定的飞书演示身份，供本地开发与 mobile/integration_test 使用。
+--   平台身份记录已存在。本脚本按 Flyway V1 基线表结构（V1__baseline_schema.sql）
+--   预置合成账号 13800138000 及其绑定的飞书演示身份，供本地开发与 mobile/integration_test 使用。
+--   本脚本不硬编码数据库名，请通过 mysql 命令行参数指定目标数据库。
 --
 -- 用法：
---   mysql -u root -p never-miss < backend/nevermiss-admin/seed-demo.sql
+--   mysql -h 127.0.0.1 -u root -p never-miss < backend/nevermiss-admin/seed-demo.sql
 -- ---------------------------------------------------------------------------
 
 SET NAMES utf8mb4;
-
-USE `never-miss`;
 
 INSERT IGNORE INTO `sys_account` (
     `id`, `mobile`, `nickname`, `avatar_url`, `status`, `created_at`, `updated_at`
