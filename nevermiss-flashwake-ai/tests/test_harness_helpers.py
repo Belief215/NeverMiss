@@ -1,8 +1,7 @@
 import unittest
-from pathlib import Path
 
-from harness.prompt_loader import load_prompt
-from harness.response import Result
+from api.response import Result
+from llm_service import load_prompt
 
 
 class PromptLoaderTest(unittest.TestCase):

@@ -9,22 +9,16 @@ Contract:
 from __future__ import annotations
 
 import json
-import os
 from typing import Any, List
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from env_loader import load_local_env
+from config import get_env_float, get_env_str
 from runtimes.assistant.tools import ToolError
 
-# Load .env here rather than relying on an importer having done it: the constants
-# below are read at import time, so without this the module silently falls back to
-# the default backend URL and an empty service token (-> every tool call 401).
-load_local_env()
-
-BACKEND_API_URL = os.getenv("BACKEND_API_URL", "http://127.0.0.1:8080")
-SERVICE_TOKEN = os.getenv("SERVICE_INTERNAL_TOKEN", "")
-DEFAULT_TIMEOUT_SECONDS = float(os.getenv("ASSISTANT_TOOL_TIMEOUT_SECONDS", "10"))
+BACKEND_API_URL = get_env_str("BACKEND_API_URL", "http://127.0.0.1:8080")
+SERVICE_TOKEN = get_env_str("SERVICE_INTERNAL_TOKEN", "")
+DEFAULT_TIMEOUT_SECONDS = get_env_float("ASSISTANT_TOOL_TIMEOUT_SECONDS", 10.0)
 
 
 def _get(path: str, params: dict[str, Any]) -> Any:

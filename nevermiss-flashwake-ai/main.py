@@ -1,27 +1,21 @@
 import asyncio
 import logging
 
+import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from schemas import AiBatchRequestDTO, DailySummaryRequestDTO
-from runtimes.controlled_agent.group_analysis import GroupAnalysisRuntime
-from runtimes.controlled_agent.daily_summary import DailySummaryRuntime
+
 from api.auth import ServiceTokenMiddleware
+from api.response import Result
 from api.routes.assistant import router as assistant_router
-# Keep legacy aliases for tests that monkeypatch these entry points.
-from llm_service import process_group_messages, process_daily_summary
-import uvicorn
-from harness.response import Result
-from output_validation import AgentProtocolError
+from llm_service import process_daily_summary, process_group_messages
+from schemas import AiBatchRequestDTO, DailySummaryRequestDTO
+from validators.errors import AgentProtocolError
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="智群闪醒 - AI 核心提炼引擎")
 app.add_middleware(ServiceTokenMiddleware)
-
-group_analysis_runtime = GroupAnalysisRuntime()
-daily_summary_runtime = DailySummaryRuntime()
-
 app.include_router(assistant_router)
 
 
@@ -53,10 +47,7 @@ async def analyze_messages(request: AiBatchRequestDTO):
     )
 
     try:
-        # Sync executor from current module alias so tests can monkeypatch it.
-        group_analysis_runtime.set_executor(process_group_messages)
-        result = await asyncio.to_thread(group_analysis_runtime.execute, request)
-        extracted_tasks = result.output
+        extracted_tasks = await asyncio.to_thread(process_group_messages, request)
     except AgentProtocolError:
         logger.warning("group analysis rejected category=agent_protocol_error")
         return error_response(502, "AI 返回结果无法通过协议校验")
@@ -80,11 +71,9 @@ async def generate_daily_summary(request: DailySummaryRequestDTO):
     )
 
     try:
-        daily_summary_runtime.set_executor(process_daily_summary)
-        summary_result = await asyncio.to_thread(daily_summary_runtime.execute, request)
+        summary_output = await asyncio.to_thread(process_daily_summary, request)
         logger.info("daily summary completed")
-        return Result.success(summary_result.output)
-
+        return Result.success(summary_output)
     except Exception as exc:
         logger.warning("daily summary failed category=%s", type(exc).__name__)
         return error_response(502, "AI 每日总结暂不可用")

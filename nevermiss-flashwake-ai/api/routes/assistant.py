@@ -13,6 +13,8 @@ import logging
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
+from api.response import Result
+from providers.deepseek import get_default_provider
 from runtimes.assistant.runtime import AssistantBudgetError, AssistantRuntime
 from schemas.assistant import AssistantChatRequestDTO
 
@@ -23,20 +25,11 @@ _runtime: AssistantRuntime | None = None
 
 
 def get_runtime() -> AssistantRuntime:
-    """Lazily build the runtime so importing the app stays dependency-free."""
+    """Lazily build the runtime sharing the default provider instance."""
     global _runtime
     if _runtime is None:
-        from config import AIProviderConfig
-        from providers.deepseek import DeepSeekProvider
-
-        config = AIProviderConfig.from_env()
-        provider = DeepSeekProvider(
-            api_key=config.api_key,
-            base_url=config.base_url,
-            default_model=config.default_model,
-            timeout_seconds=config.timeout_seconds,
-        )
-        _runtime = AssistantRuntime(provider, model=config.default_model)
+        provider = get_default_provider()
+        _runtime = AssistantRuntime(provider, model=provider.default_model)
     return _runtime
 
 
@@ -48,8 +41,6 @@ def set_runtime(runtime: AssistantRuntime | None) -> None:
 
 @router.post("/api/assistant/chat")
 async def assistant_chat(request: AssistantChatRequestDTO):
-    from harness.response import Result
-
     try:
         runtime = get_runtime()
         result = await asyncio.to_thread(runtime.execute, request)
