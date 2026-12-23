@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import os
 from typing import Iterator
 
 from fastapi import HTTPException
 from openai import OpenAI
 from openai.lib.streaming.chat import ChatCompletionStreamState
 
-from env_loader import load_local_env
+from config import AIProviderConfig
 from providers.base import (
     AssistantTurn,
     ChatMessage,
@@ -17,24 +16,27 @@ from providers.base import (
     ToolCallRequest,
 )
 
-load_local_env()
+_DEFAULT_CONFIG = AIProviderConfig.from_env()
+DEEPSEEK_API_KEY = _DEFAULT_CONFIG.api_key
+DEEPSEEK_BASE_URL = _DEFAULT_CONFIG.base_url
+DEFAULT_CHAT_MODEL = _DEFAULT_CONFIG.default_model
+DEFAULT_TIMEOUT_SECONDS = _DEFAULT_CONFIG.timeout_seconds
 
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
-DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-DEFAULT_CHAT_MODEL = os.getenv("DEEPSEEK_CHAT_MODEL", "deepseek-v4-flash")
-DEFAULT_TIMEOUT_SECONDS = float(os.getenv("DEEPSEEK_TIMEOUT_SECONDS", "60"))
+_DEFAULT_PROVIDER: DeepSeekProvider | None = None
 
 
-def get_ds_client() -> OpenAI:
-    """Keep legacy provider-client helper for compatibility."""
-    if not DEEPSEEK_API_KEY:
-        raise HTTPException(status_code=503, detail="AI provider is not configured")
-    return OpenAI(
-        api_key=DEEPSEEK_API_KEY,
-        base_url=DEEPSEEK_BASE_URL,
-        timeout=DEFAULT_TIMEOUT_SECONDS,
-        max_retries=0,
-    )
+def get_default_provider() -> DeepSeekProvider:
+    """Return a shared process-wide DeepSeekProvider configured from env."""
+    global _DEFAULT_PROVIDER
+    if _DEFAULT_PROVIDER is None:
+        config = AIProviderConfig.from_env()
+        _DEFAULT_PROVIDER = DeepSeekProvider(
+            api_key=config.api_key,
+            base_url=config.base_url,
+            default_model=config.default_model,
+            timeout_seconds=config.timeout_seconds,
+        )
+    return _DEFAULT_PROVIDER
 
 
 class DeepSeekProvider(ChatProvider):
@@ -138,7 +140,7 @@ class DeepSeekProvider(ChatProvider):
             if not chunk.choices:
                 continue
             delta = chunk.choices[0].delta
-            reasoning = DeepSeekProvider._extract_delta_reasoning(delta)
+            reasoning = DeepSeekProvider._extract_reasoning(delta)
             content = getattr(delta, "content", None) or ""
             if reasoning or content:
                 yield StreamDelta(reasoning=reasoning, content=content)
@@ -180,27 +182,17 @@ class DeepSeekProvider(ChatProvider):
         return tool_calls
 
     @staticmethod
-    def _extract_delta_reasoning(delta) -> str:
-        """Read `reasoning_content` from a streaming delta."""
-        reasoning = getattr(delta, "reasoning_content", None)
-        if reasoning:
-            return str(reasoning)
-        extra = getattr(delta, "model_extra", None) or {}
-        reasoning = extra.get("reasoning_content")
-        return str(reasoning) if reasoning else ""
-
-    @staticmethod
-    def _extract_reasoning(message) -> str:
-        """Read DeepSeek's chain-of-thought field.
+    def _extract_reasoning(message_or_delta) -> str:
+        """Read DeepSeek's chain-of-thought field from a message or stream delta.
 
         The OpenAI SDK drops unknown fields onto `model_extra`, so both the
         attribute and the extra dict are checked to stay compatible across
         SDK versions.
         """
-        reasoning = getattr(message, "reasoning_content", None)
+        reasoning = getattr(message_or_delta, "reasoning_content", None)
         if reasoning:
             return str(reasoning)
 
-        extra = getattr(message, "model_extra", None) or {}
+        extra = getattr(message_or_delta, "model_extra", None) or {}
         reasoning = extra.get("reasoning_content")
         return str(reasoning) if reasoning else ""

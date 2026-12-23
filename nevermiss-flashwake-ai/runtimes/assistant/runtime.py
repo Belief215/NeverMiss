@@ -7,6 +7,7 @@ Design contract (docs/specs/Assistant_Runtime.md):
 """
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -145,10 +146,8 @@ class AssistantRuntime:
 
     # ---------- execution ----------
 
-    def execute(self, request: AssistantChatRequestDTO) -> AssistantRunResult:
-        self.validate_input(request)
-
-        result = AssistantRunResult(model=self._model)
+    @staticmethod
+    def _build_conversation(request: AssistantChatRequestDTO) -> List[ChatMessage]:
         conversation: List[ChatMessage] = [
             ChatMessage(role="system", content=SYSTEM_PROMPT),
             # 时间快照作为独立 system 消息注入：模型能拿到真实"现在"，
@@ -158,6 +157,30 @@ class AssistantRuntime:
         for message in request.messages:
             role = "assistant" if message.role == "assistant" else "user"
             conversation.append(ChatMessage(role=role, content=message.content))
+        return conversation
+
+    @staticmethod
+    def _finalize_response(
+        result: AssistantRunResult,
+        reasoning_parts: Sequence[str],
+        content: str,
+        started: float,
+    ) -> None:
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        reasoning_text = "\n\n".join(part for part in reasoning_parts if part)
+        if reasoning_text:
+            # Only emit a thinking event when the model actually reasoned.
+            result.events.insert(0, ThinkingEvent(
+                text=reasoning_text,
+                durationMs=elapsed_ms,
+            ))
+        result.events.append(TextEvent(content=content))
+
+    def execute(self, request: AssistantChatRequestDTO) -> AssistantRunResult:
+        self.validate_input(request)
+
+        result = AssistantRunResult(model=self._model)
+        conversation = self._build_conversation(request)
 
         tool_calls_used = 0
         started = time.perf_counter()
@@ -176,15 +199,7 @@ class AssistantRuntime:
                 reasoning_parts.append(turn.reasoning.strip())
 
             if not turn.wants_tools:
-                elapsed_ms = int((time.perf_counter() - started) * 1000)
-                reasoning_text = "\n\n".join(part for part in reasoning_parts if part)
-                if reasoning_text:
-                    # Only emit a thinking event when the model actually reasoned.
-                    result.events.insert(0, ThinkingEvent(
-                        text=reasoning_text,
-                        durationMs=elapsed_ms,
-                    ))
-                result.events.append(TextEvent(content=turn.content))
+                self._finalize_response(result, reasoning_parts, turn.content, started)
                 return result
 
             for call in turn.tool_calls:
@@ -206,15 +221,7 @@ class AssistantRuntime:
         self.validate_input(request)
 
         result = AssistantRunResult(model=self._model)
-        conversation: List[ChatMessage] = [
-            ChatMessage(role="system", content=SYSTEM_PROMPT),
-            # 时间快照作为独立 system 消息注入：模型能拿到真实"现在"，
-            # 而不是从训练数据里猜日期。
-            ChatMessage(role="system", content=build_runtime_context()),
-        ]
-        for message in request.messages:
-            role = "assistant" if message.role == "assistant" else "user"
-            conversation.append(ChatMessage(role=role, content=message.content))
+        conversation = self._build_conversation(request)
 
         tool_calls_used = 0
         started = time.perf_counter()
@@ -245,14 +252,7 @@ class AssistantRuntime:
                 reasoning_parts.append("".join(turn_reasoning).strip())
 
             if not tool_calls:
-                elapsed_ms = int((time.perf_counter() - started) * 1000)
-                reasoning_text = "\n\n".join(part for part in reasoning_parts if part)
-                if reasoning_text:
-                    result.events.insert(0, ThinkingEvent(
-                        text=reasoning_text,
-                        durationMs=elapsed_ms,
-                    ))
-                result.events.append(TextEvent(content="".join(turn_content)))
+                self._finalize_response(result, reasoning_parts, "".join(turn_content), started)
                 yield StreamChunk("done", {}, result)
                 return
 
@@ -357,8 +357,6 @@ class AssistantRuntime:
 
     @staticmethod
     def _parse_arguments(call: ToolCallRequest) -> dict:
-        import json
-
         try:
             parsed = json.loads(call.arguments or "{}")
         except json.JSONDecodeError as exc:
@@ -369,8 +367,6 @@ class AssistantRuntime:
 
     @staticmethod
     def _stringify(records: Sequence[dict]) -> str:
-        import json
-
         return json.dumps(list(records), ensure_ascii=False)
 
     @staticmethod

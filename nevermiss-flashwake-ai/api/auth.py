@@ -11,7 +11,6 @@ import json
 import logging
 
 from config import get_env_str
-from env_loader import load_local_env
 
 logger = logging.getLogger(__name__)
 
@@ -19,10 +18,6 @@ SERVICE_TOKEN_HEADER = "X-Service-Token"
 SERVICE_TOKEN_HEADER_BYTES = b"x-service-token"
 SERVICE_TOKEN_ENV = "SERVICE_INTERNAL_TOKEN"
 PUBLIC_GET_PATHS = frozenset({"/healthz"})
-
-# Load local .env once so uvicorn startup picks up SERVICE_INTERNAL_TOKEN
-# without overwriting real process environment variables.
-load_local_env()
 
 
 def get_configured_service_token() -> str:

@@ -1,68 +1,126 @@
 from __future__ import annotations
 
-import json
 import logging
 import threading
+from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
+from typing import Callable
 
 from fastapi import HTTPException
-from openai import OpenAI
 
 from config import AIProviderConfig
-from env_loader import load_local_env
-from output_validation import AgentLimits, AgentProtocolError, GroupAnalysisWorkflow, parse_json_array
 from providers.base import ChatMessage, ProviderConfig
-from providers.deepseek import DeepSeekProvider, get_ds_client
+from providers.deepseek import DeepSeekProvider, get_default_provider
 from schemas import (
     AiBatchRequestDTO,
     DailySummaryRequestDTO,
     DailySummaryResponseDTO,
     ExtractedTaskItem,
 )
-from harness.prompt_loader import load_prompt
+from validators.errors import AgentProtocolError
+from validators.json_parser import parse_json_array
+from validators.schema_validator import validate_action_plan
 
 logger = logging.getLogger(__name__)
 
-load_local_env()
 CONFIG = AIProviderConfig.from_env()
-
-DEEPSEEK_API_KEY = CONFIG.api_key
-DEEPSEEK_BASE_URL = CONFIG.base_url
-CHAT_MODEL = CONFIG.default_model
-DEEPSEEK_TIMEOUT_SECONDS = CONFIG.timeout_seconds
-
 AGENT_SEMAPHORE = threading.BoundedSemaphore(CONFIG.max_concurrency)
-_PROVIDER: DeepSeekProvider | None = None
 
 
 def get_provider() -> DeepSeekProvider:
-    """Return a process-wide provider instance."""
-    global _PROVIDER
-    if _PROVIDER is None:
-        _PROVIDER = DeepSeekProvider(
-            api_key=CONFIG.api_key,
-            base_url=CONFIG.base_url,
-            default_model=CONFIG.default_model,
-            timeout_seconds=CONFIG.timeout_seconds,
+    """Return the shared process-wide provider instance."""
+    return get_default_provider()
+
+
+def load_prompt(relative_path: str) -> str:
+    """Load a prompt template relative to the nevermiss-flashwake-ai root."""
+    prompt_path = Path(__file__).resolve().parent / relative_path
+    try:
+        return prompt_path.read_text(encoding="utf-8")
+    except (FileNotFoundError, OSError):
+        return ""
+
+
+@dataclass(frozen=True)
+class AgentLimits:
+    max_messages: int = 200
+    max_history_tasks: int = 30
+    max_input_chars: int = 120_000
+    max_items: int = 50
+    max_turns: int = 1
+
+
+class AgentRun:
+    """Short-lived state for one request; it is intentionally not persisted."""
+
+    STATES = (
+        "INPUT_VALIDATED",
+        "CONTEXT_RENDERED",
+        "INFER",
+        "OUTPUT_PARSED",
+        "OUTPUT_VALIDATED",
+        "RESPONSE_READY",
+    )
+
+    def __init__(self) -> None:
+        self.state = "INPUT_VALIDATED"
+
+    def transition(self, state: str) -> None:
+        if state not in self.STATES:
+            raise AgentProtocolError("invalid agent state")
+        self.state = state
+
+
+class GroupAnalysisWorkflow:
+    """Bounded, tool-less extraction workflow around the configured model provider."""
+
+    def __init__(self, infer: Callable[[str, str], str], *, limits: AgentLimits | None = None) -> None:
+        self._infer = infer
+        self._limits = limits or AgentLimits()
+        self.run = AgentRun()
+        self.available_tools: tuple[str, ...] = ()
+
+    def execute(self, request: AiBatchRequestDTO, system_prompt: str, user_prompt: str) -> list[ExtractedTaskItem]:
+        self._validate_input(request)
+        self.run.transition("CONTEXT_RENDERED")
+
+        raw_output: str | None = None
+        for _ in range(self._limits.max_turns):
+            self.run.transition("INFER")
+            raw_output = self._infer(system_prompt, user_prompt)
+            break
+        if raw_output is None:
+            raise AgentProtocolError("agent exhausted its inference budget")
+
+        self.run.transition("OUTPUT_PARSED")
+        raw_items = parse_json_array(raw_output)
+        self.run.transition("OUTPUT_VALIDATED")
+        items = validate_action_plan(raw_items, request, max_items=self._limits.max_items)
+        self.run.transition("RESPONSE_READY")
+        logger.info(
+            "agent run completed state=%s messages=%d history=%d outputs=%d tools=%d",
+            self.run.state,
+            len(request.messages),
+            len(request.extractedItems),
+            len(items),
+            len(self.available_tools),
         )
-    return _PROVIDER
+        return items
 
-
-def clean_json_string(json_str: str) -> str:
-    """Keep the legacy helper while using strict root-array parsing."""
-    return json.dumps(parse_json_array(json_str), ensure_ascii=False)
-
-
-def normalize_extracted_item(item: dict) -> dict:
-    """Normalize legacy nullable fields before schema validation."""
-    normalized = dict(item)
-    if normalized.get("source_msg_ids") is None:
-        normalized["source_msg_ids"] = []
-    if normalized.get("owners") is None:
-        normalized["owners"] = []
-    if normalized.get("file_count") is None:
-        normalized["file_count"] = 0
-    return normalized
+    def _validate_input(self, request: AiBatchRequestDTO) -> None:
+        if request.groupId <= 0:
+            raise AgentProtocolError("group ID must be positive")
+        if len(request.messages) > self._limits.max_messages:
+            raise AgentProtocolError("message batch exceeds the configured limit")
+        if len(request.extractedItems) > self._limits.max_history_tasks:
+            raise AgentProtocolError("history task list exceeds the configured limit")
+        rendered_size = sum(
+            len(message.content or "") + len(message.fileName or "")
+            for message in request.messages
+        )
+        if rendered_size > self._limits.max_input_chars:
+            raise AgentProtocolError("message batch exceeds the configured input limit")
 
 
 def format_message_line(msg) -> str:
@@ -132,12 +190,12 @@ def infer_group_output(system_prompt: str, user_prompt: str) -> str:
             ChatMessage(role="system", content=system_prompt),
             ChatMessage(role="user", content=user_prompt),
         ],
-        ProviderConfig(model=CHAT_MODEL, temperature=0.1),
+        ProviderConfig(model=CONFIG.default_model, temperature=0.1),
     )
 
 
 def process_group_messages(request: AiBatchRequestDTO) -> list[ExtractedTaskItem]:
-    """Run the bounded group-analysis agent and return validated action proposals."""
+    """Run bounded group-message extraction and return validated action proposals."""
     with AGENT_SEMAPHORE:
         system_prompt = load_prompt("prompts/task_extractor.txt")
         system_prompt, user_prompt = build_group_prompts(request, system_prompt)
@@ -156,7 +214,7 @@ def process_group_messages(request: AiBatchRequestDTO) -> list[ExtractedTaskItem
 
 
 def process_daily_summary(request: DailySummaryRequestDTO) -> DailySummaryResponseDTO:
-    """Generate the existing Home daily summary outside the group Agent runtime."""
+    """Generate the Home daily summary directly from structured items."""
     if not request.items:
         return DailySummaryResponseDTO(summaryText="今日暂无可总结事项。")
 
@@ -190,7 +248,7 @@ def process_daily_summary(request: DailySummaryRequestDTO) -> DailySummaryRespon
                 ChatMessage(role="system", content=system_prompt),
                 ChatMessage(role="user", content=user_prompt),
             ],
-            ProviderConfig(model=CHAT_MODEL, temperature=0.2),
+            ProviderConfig(model=CONFIG.default_model, temperature=0.2),
         )
         return DailySummaryResponseDTO(summaryText=response.strip())
     except HTTPException:

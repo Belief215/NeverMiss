@@ -2,14 +2,11 @@ import asyncio
 import json
 import unittest
 
-from output_validation import (
-    AgentLimits,
-    AgentProtocolError,
-    GroupAnalysisWorkflow,
-    parse_json_array,
-    validate_action_plan,
-)
+from llm_service import AgentLimits, GroupAnalysisWorkflow
 from schemas import AiBatchRequestDTO
+from validators.errors import AgentProtocolError
+from validators.json_parser import parse_json_array
+from validators.schema_validator import validate_action_plan
 
 
 class WorkflowTest(unittest.TestCase):

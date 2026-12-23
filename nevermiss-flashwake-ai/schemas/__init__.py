@@ -139,11 +139,6 @@ class ExtractedTaskItem(BaseModel):
     )
 
 
-# 最终返回给 Java 的大 JSON
-class AiBatchResponseDTO(BaseModel):
-    data: List[ExtractedTaskItem]
-
-
 class DailySummaryItem(BaseModel):
     id: int
     groupId: Optional[int] = None
@@ -168,15 +163,3 @@ class DailySummaryRequestDTO(BaseModel):
 
 class DailySummaryResponseDTO(BaseModel):
     summaryText: str
-
-
-# 定义接收请求的数据格式
-class ChatRequest(BaseModel):
-    text: str
-
-
-# 定义小模型响应数据格式
-class IsTaskResult(BaseModel):
-    is_task: bool
-    raw_result: str
-    original_text: str

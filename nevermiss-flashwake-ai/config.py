@@ -1,13 +1,16 @@
 """Central configuration loader for nevermiss-flashwake-ai.
 
-This module is the future single source of runtime configuration.
-Existing modules may continue reading env vars directly, but new code
-should prefer these helpers for consistency and testability.
+Single source of runtime configuration for providers, batch orchestration,
+authentication, and assistant read-only tool clients.
 """
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+
+from env_loader import load_local_env
+
+load_local_env()
 
 
 def get_env_int(name: str, default: int) -> int:

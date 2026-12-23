@@ -177,14 +177,3 @@ class CitationDTO(BaseModel):
     # 来源：GROUP=群聊收到；GENERATED=助理生成。
     # 前端据此区分标注，避免把生成物显示成"关联群聊信源"。
     source: str = "GROUP"
-
-
-class AssistantChatResponseDTO(BaseModel):
-    """Python -> Java response payload."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    events: List[AssistantEvent] = Field(default_factory=list)
-    citations: List[CitationDTO] = Field(default_factory=list)
-    model: Optional[str] = None
-    turns: int = 0
