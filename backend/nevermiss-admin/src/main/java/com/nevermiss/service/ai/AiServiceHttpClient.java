@@ -1,9 +1,11 @@
 package com.nevermiss.service.ai;
 
-import cn.hutool.http.HttpUtil;
+import cn.hutool.http.HttpRequest;
+import cn.hutool.http.HttpResponse;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.nevermiss.common.security.ServiceTokenFilter;
 import com.nevermiss.model.dto.AiBatchRequestDTO;
 import com.nevermiss.model.dto.AiExtractedItemResultDTO;
 import com.nevermiss.model.dto.DailySummaryGenerateRequestDTO;
@@ -41,17 +43,20 @@ public class AiServiceHttpClient implements AiServiceClient {
     @Value("${ai.service.request-timeout-ms:90000}")
     private int aiRequestTimeoutMs;
 
+    @Value("${nevermiss.service.token:}")
+    private String serviceToken;
+
     @Override
     public List<AiExtractedItemResultDTO> analyzeGroupMessages(AiBatchRequestDTO request) {
         String jsonPayload = JSONUtil.toJsonStr(request);
-        String responseStr = HttpUtil.post(analyzeGroupMessagesUrl, jsonPayload, aiRequestTimeoutMs);
+        String responseStr = postJson(analyzeGroupMessagesUrl, jsonPayload);
         return parseGroupResponse(responseStr);
     }
 
     @Override
     public String generateDailySummary(DailySummaryGenerateRequestDTO request) {
         String jsonPayload = JSONUtil.toJsonStr(request);
-        String responseStr = HttpUtil.post(dailySummaryUrl, jsonPayload, aiRequestTimeoutMs);
+        String responseStr = postJson(dailySummaryUrl, jsonPayload);
         return parseSummaryResponse(responseStr);
     }
 
@@ -67,8 +72,25 @@ public class AiServiceHttpClient implements AiServiceClient {
         }
         payload.set("messages", request.getMessages());
 
-        String responseStr = HttpUtil.post(assistantChatUrl, JSONUtil.toJsonStr(payload), aiRequestTimeoutMs);
+        String responseStr = postJson(assistantChatUrl, JSONUtil.toJsonStr(payload));
         return parseAssistantResponse(responseStr);
+    }
+
+    private String postJson(String url, String jsonPayload) {
+        HttpRequest httpRequest = HttpRequest.post(url)
+                .header("Content-Type", "application/json; charset=utf-8")
+                .body(jsonPayload)
+                .timeout(aiRequestTimeoutMs);
+        String token = serviceToken == null ? "" : serviceToken.trim();
+        if (!token.isEmpty()) {
+            httpRequest.header(ServiceTokenFilter.HEADER, token);
+        }
+        try (HttpResponse response = httpRequest.execute()) {
+            if (response.getStatus() == 401 || response.getStatus() == 403) {
+                throw new IllegalStateException("AI 服务鉴权失败: HTTP " + response.getStatus());
+            }
+            return response.body();
+        }
     }
 
     /**

@@ -1,13 +1,25 @@
 package com.nevermiss.service.ai;
 
+import com.nevermiss.common.security.ServiceTokenFilter;
+import com.nevermiss.model.dto.AiBatchRequestDTO;
 import com.nevermiss.model.dto.AiExtractedItemResultDTO;
+import com.nevermiss.model.dto.DailySummaryGenerateRequestDTO;
+import com.nevermiss.model.dto.assistant.AssistantChatMessageDTO;
+import com.nevermiss.model.dto.assistant.AssistantChatRequestDTO;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AiServiceHttpClientTest {
 
@@ -110,5 +122,76 @@ class AiServiceHttpClientTest {
         var response = client.parseAssistantResponse("{\"code\":200,\"data\":null}");
         assertNotNull(response);
         assertEquals(0, response.getEvents().size());
+    }
+
+    @Test
+    void outboundCallsAttachConfiguredServiceTokenAndRejectUnauthorized() throws Exception {
+        List<String> receivedTokens = new ArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            String token = exchange.getRequestHeaders().getFirst(ServiceTokenFilter.HEADER);
+            receivedTokens.add(token);
+            if (!"test-shared-token".equals(token)) {
+                byte[] err = "{\"code\":401,\"msg\":\"Unauthorized\"}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(401, err.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(err);
+                }
+                return;
+            }
+            String path = exchange.getRequestURI().getPath();
+            String bodyStr;
+            if ("/api/analyze_group_messages".equals(path)) {
+                bodyStr = "{\"code\":200,\"data\":[]}";
+            } else if ("/api/generate_daily_summary".equals(path)) {
+                bodyStr = "{\"code\":200,\"data\":{\"summaryText\":\"授权成功摘要\"}}";
+            } else {
+                bodyStr = "{\"code\":200,\"data\":{\"events\":[],\"citations\":[],\"model\":\"m\",\"turns\":1}}";
+            }
+            byte[] ok = bodyStr.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
+            exchange.sendResponseHeaders(200, ok.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(ok);
+            }
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            AiServiceHttpClient httpClient = new AiServiceHttpClient();
+            ReflectionTestUtils.setField(httpClient, "analyzeGroupMessagesUrl", base + "/api/analyze_group_messages");
+            ReflectionTestUtils.setField(httpClient, "dailySummaryUrl", base + "/api/generate_daily_summary");
+            ReflectionTestUtils.setField(httpClient, "assistantChatUrl", base + "/api/assistant/chat");
+            ReflectionTestUtils.setField(httpClient, "aiRequestTimeoutMs", 5000);
+            ReflectionTestUtils.setField(httpClient, "serviceToken", "test-shared-token");
+
+            AiBatchRequestDTO batchReq = new AiBatchRequestDTO();
+            batchReq.setGroupId(1L);
+            assertEquals(0, httpClient.analyzeGroupMessages(batchReq).size());
+
+            DailySummaryGenerateRequestDTO summaryReq = new DailySummaryGenerateRequestDTO();
+            summaryReq.setSummaryDate("2026-12-23");
+            assertEquals("授权成功摘要", httpClient.generateDailySummary(summaryReq));
+
+            AssistantChatRequestDTO chatReq = new AssistantChatRequestDTO();
+            chatReq.setConversationId("c1");
+            AssistantChatMessageDTO msg = new AssistantChatMessageDTO();
+            msg.setRole("user");
+            msg.setContent("hi");
+            chatReq.setMessages(List.of(msg));
+            assertEquals("m", httpClient.chatAssistant(chatReq, 1L, List.of(10L)).getModel());
+
+            assertEquals(List.of("test-shared-token", "test-shared-token", "test-shared-token"), receivedTokens);
+
+            // 未配置令牌时不得发送有效凭据，且上游 401 必须显式抛出鉴权失败异常。
+            ReflectionTestUtils.setField(httpClient, "serviceToken", "");
+            IllegalStateException ex = assertThrows(
+                    IllegalStateException.class,
+                    () -> httpClient.analyzeGroupMessages(batchReq)
+            );
+            assertTrue(ex.getMessage().contains("401"));
+        } finally {
+            server.stop(0);
+        }
     }
 }
