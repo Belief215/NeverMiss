@@ -102,7 +102,7 @@ NeverMiss/
 
 ## 贡献与协作
 
-分支策略、提交信息规范与 PR 协作流程请见 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。
+分支命名、PR 流程、提交格式与本地测试要求请见 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。
 
 ## License
 
