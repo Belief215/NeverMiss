@@ -1,5 +1,7 @@
 # NeverMiss 智群闪醒
 
+[![CI](https://github.com/Belief215/NeverMiss/actions/workflows/ci.yml/badge.svg)](https://github.com/Belief215/NeverMiss/actions/workflows/ci.yml)
+
 NeverMiss（智群闪醒）是一个把飞书群聊消息用 AI 提取成任务、日程与文件线索，并汇总成每日简报的移动工作台。
 
 ## 三端架构
@@ -100,6 +102,18 @@ NeverMiss/
 
 - **应用图标**：`mobile` 中 Android（`mipmap-*`、`drawable/ic_launcher_foreground.png`）与 iOS（`AppIcon.appiconset`）全部 21 张应用图标 PNG 均为程序生成的纯色字母标（`NM`）开源占位图，并非最终品牌视觉素材；正式发版前请替换为自有版权图标。
 - **测试文档样本**：后端测试夹具 `legacy-template.doc` / `legacy-template.docx` 为完全虚构的合成样本，可自由再分发。
+
+## 持续集成（CI）
+
+仓库配置了三端并行 GitHub Actions 流水线（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)），在向 `main` 发起 Pull Request 或推送到 `main` 时自动触发：
+
+| Job | 工作目录 | 检查内容 | 依赖缓存 |
+| --- | --- | --- | --- |
+| `Backend (Maven Test)` | `backend/nevermiss-admin` | JDK 21 + 裸 `./mvnw --batch-mode test`（基于 `src/test/resources/application-test.yml` 占位配置，无需本地 `application.yml` 或外部服务） | Maven 依赖缓存（`pom.xml`） |
+| `Mobile (Flutter Analyze & Test)` | `mobile` | Flutter `3.47.0` + `flutter pub get` + `flutter analyze` + `flutter test` | Flutter SDK + `~/.pub-cache`（`pubspec.lock`） |
+| `AI Service (Python Unittest)` | `nevermiss-flashwake-ai` | Python 3.12 + `compileall` + `python -m unittest discover` | pip 缓存（`requirements.txt`） |
+
+所有 CI 任务均使用占位/合成配置运行，不依赖任何真实密钥、数据库、Redis、MinIO 或外部 LLM 接口；PR 连续推送会自动取消同分支未完成的旧运行以控制 Actions 用量。
 
 ## 贡献与协作
 
