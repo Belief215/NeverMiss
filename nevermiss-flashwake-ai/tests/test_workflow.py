@@ -85,6 +85,17 @@ class WorkflowTest(unittest.TestCase):
         with self.assertRaises(AgentProtocolError):
             validate_action_plan([self.result(action=0, target_id=101)], self.request)
 
+    def test_due_time_accepts_valid_datetime_and_rejects_invalid_format(self):
+        valid_item = self.result()
+        valid_item["due_time"] = "2026-12-24 20:00:00"
+        items = validate_action_plan([valid_item], self.request)
+        self.assertEqual(items[0].due_time, "2026-12-24 20:00:00")
+
+        invalid_item = self.result()
+        invalid_item["due_time"] = "2026/12/24 20:00"
+        with self.assertRaises(AgentProtocolError):
+            validate_action_plan([invalid_item], self.request)
+
     def test_workflow_is_bounded_and_exposes_no_tools(self):
         calls = []
 

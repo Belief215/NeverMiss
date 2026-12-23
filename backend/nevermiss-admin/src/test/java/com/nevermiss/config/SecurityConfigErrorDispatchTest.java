@@ -1,6 +1,7 @@
 package com.nevermiss.config;
 
 import com.nevermiss.listener.FeishuMessageConsumer;
+import jakarta.servlet.DispatcherType;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +16,9 @@ import org.springframework.test.context.web.ServletTestExecutionListener;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
  * Guards the ERROR-dispatch permit in {@link SecurityConfig}.
@@ -77,5 +80,25 @@ class SecurityConfigErrorDispatchTest {
                 .getStatus();
 
         assertNotEquals(200, status, "business endpoints must stay authenticated");
+    }
+
+    @Test
+    void asyncDispatchIsPermittedWhileInitialStreamRequestStillRequiresAuthentication() throws Exception {
+        int initialStatus = mockMvc.perform(post("/api/assistant/chat/stream"))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+        assertTrue(initialStatus == 401 || initialStatus == 403,
+                "initial SSE request must stay authenticated, got " + initialStatus);
+
+        int asyncStatus = mockMvc.perform(post("/api/assistant/chat/stream").with(request -> {
+                    request.setDispatcherType(DispatcherType.ASYNC);
+                    return request;
+                }))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+        assertNotEquals(401, asyncStatus, "ASYNC dispatch must not be rejected with 401");
+        assertNotEquals(403, asyncStatus, "ASYNC dispatch must not be rejected with 403");
     }
 }

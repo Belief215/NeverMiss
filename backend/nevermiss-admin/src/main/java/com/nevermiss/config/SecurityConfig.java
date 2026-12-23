@@ -2,6 +2,7 @@ package com.nevermiss.config;
 
 import com.nevermiss.common.security.JwtAuthenticationFilter;
 import com.nevermiss.common.security.ServiceTokenFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -70,11 +71,11 @@ public class SecurityConfig {
                     auth.requestMatchers("/ws/**", "/app/**", "/topic/**", "/group/**").permitAll();
                     // /internal/** is guarded by ServiceTokenFilter (fail-closed), not by user JWT.
                     auth.requestMatchers("/internal/**").permitAll();
-                    // Spring dispatches async/servlet errors to /error. Without this
-                    // permit the ERROR dispatch is rejected by anyRequest() once the
-                    // response is already committed, replacing the real error with an
-                    // "Unable to handle the Spring Security Exception" stack flood.
-                    // /error exposes only a status code, never business data.
+                    // Spring dispatches async/servlet errors to /error, and SseEmitter completion
+                    // triggers an internal ASYNC dispatch after the initial REQUEST was already
+                    // authenticated. Permitting ASYNC/ERROR dispatches prevents post-commit
+                    // AuthorizationDeniedException log floods without opening initial requests.
+                    auth.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
                     auth.requestMatchers("/error").permitAll();
                     auth.anyRequest().authenticated();
                 })

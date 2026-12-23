@@ -99,7 +99,7 @@ class ExtractedTaskItem(BaseModel):
     priority: Literal["P0", "P1", "P2"] = Field(description="优先级：P0/P1/P2")
     due_time: Optional[str] = Field(
         default=None,
-        pattern=r"^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+        pattern=r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$",
         validation_alias=AliasChoices("due_time", "dueTime"),
         description="截止时间，格式 yyyy-MM-dd HH:mm:ss",
     )
