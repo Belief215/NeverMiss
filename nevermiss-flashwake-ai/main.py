@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from schemas import AiBatchRequestDTO, DailySummaryRequestDTO
 from runtimes.controlled_agent.group_analysis import GroupAnalysisRuntime
 from runtimes.controlled_agent.daily_summary import DailySummaryRuntime
+from api.auth import ServiceTokenMiddleware
 from api.routes.assistant import router as assistant_router
 # Keep legacy aliases for tests that monkeypatch these entry points.
 from llm_service import process_group_messages, process_daily_summary
@@ -16,6 +17,7 @@ from output_validation import AgentProtocolError
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="智群闪醒 - AI 核心提炼引擎")
+app.add_middleware(ServiceTokenMiddleware)
 
 group_analysis_runtime = GroupAnalysisRuntime()
 daily_summary_runtime = DailySummaryRuntime()

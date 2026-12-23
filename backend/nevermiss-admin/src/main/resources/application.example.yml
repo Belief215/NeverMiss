@@ -98,8 +98,10 @@ nevermiss:
       # 留空时按 profile 自动判定：dev/local 默认开启，prod 或默认 profile 关闭（需鉴权）。
       public-access: ${NEVERMISS_OPENAPI_PUBLIC_ACCESS:}
   service:
-    # /internal/** 服务间调用的共享密钥（助理工具使用）。
-    # Fail-closed：未设置时所有内部端点都会被拒绝。
+    # Java <-> AI 服务间双向调用的共享密钥（请求头 X-Service-Token）：
+    #   - 入站 /internal/**（助理只读工具）由 ServiceTokenFilter 校验；
+    #   - 出站调用 Python AI 服务（/api/**）时由后端 HTTP/SSE 客户端自动携带。
+    # 须与 AI 服务的 SERVICE_INTERNAL_TOKEN 保持一致；Fail-closed：未设置时双端均拒绝调用。
     token: ${NEVERMISS_SERVICE_TOKEN:}
   migration:
     multi-platform-account:

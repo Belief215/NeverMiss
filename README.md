@@ -72,6 +72,7 @@ flutter pub get
 ## 配置与安全说明
 
 - **环境变量注入**：后端敏感项（数据库密码、`NEVERMISS_JWT_SECRET`、`FEISHU_APP_ID` / `FEISHU_APP_SECRET`、`MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY`、`NEVERMISS_SERVICE_TOKEN`）及 AI 服务密钥（`DEEPSEEK_API_KEY`、`SERVICE_INTERNAL_TOKEN`）默认留空，推荐通过环境变量或本地未跟踪配置文件注入。
+- **服务间双向鉴权**：Java 后端与 Python AI 服务通过共享令牌（`NEVERMISS_SERVICE_TOKEN` 与 `SERVICE_INTERNAL_TOKEN` 一致，请求头 `X-Service-Token`）做双向 fail-closed 鉴权，保护 AI 全部 `/api/**` 端点与后端 `/internal/**` 工具端点；AI 仅公开无敏感信息的 `GET /healthz`。
 - **后端暴露面收紧**：CORS 默认仅放行本地回环来源并禁止 `*` 通配（`NEVERMISS_CORS_ALLOWED_ORIGINS`）；Actuator 默认仅匿名公开 `health`/`info` 且敏感端点强制鉴权（`NEVERMISS_ACTUATOR_EXPOSED_ENDPOINTS` / `NEVERMISS_ACTUATOR_PUBLIC_ENDPOINTS`）；Swagger/OpenAPI 默认关闭并需鉴权，仅在 `dev`/`local` profile 下开启（`NEVERMISS_OPENAPI_ENABLED` / `NEVERMISS_OPENAPI_PUBLIC_ACCESS`）。详见 [`backend/nevermiss-admin/README.md`](./backend/nevermiss-admin/README.md)。
 - **真实配置不入仓**：`application.yml`、`.env`、签名密钥库（`*.jks` / `*.keystore` / `key.properties`）等均已在 `.gitignore` 中忽略，请勿提交到版本库。
 

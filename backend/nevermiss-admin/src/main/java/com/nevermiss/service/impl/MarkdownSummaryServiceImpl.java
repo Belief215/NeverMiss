@@ -7,9 +7,11 @@ import com.nevermiss.model.entity.SysGroup;
 import com.nevermiss.model.mapper.RawMessageMapper;
 import com.nevermiss.model.mapper.SysGroupMapper;
 import com.nevermiss.model.vo.MarkdownSummaryVO;
+import com.nevermiss.common.security.ServiceTokenFilter;
 import com.nevermiss.service.MarkdownStorageService;
 import com.nevermiss.service.MarkdownSummaryService;
-import cn.hutool.http.HttpUtil;
+import cn.hutool.http.HttpRequest;
+import cn.hutool.http.HttpResponse;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +33,9 @@ public class MarkdownSummaryServiceImpl implements MarkdownSummaryService {
 
     @Value("${ai.service.markdown-summary-url:http://127.0.0.1:8000/api/summarize}")
     private String summaryApiUrl;
+
+    @Value("${nevermiss.service.token:}")
+    private String serviceToken;
 
     @Autowired
     private MarkdownStorageService markdownStorageService;
@@ -133,10 +138,21 @@ public class MarkdownSummaryServiceImpl implements MarkdownSummaryService {
         request.set("messages", rawMessages.stream().map(this::toMessagePayload).collect(Collectors.toList()));
 
         try {
-            String responseStr = HttpUtil.post(summaryApiUrl, JSONUtil.toJsonStr(request), 30000);
-            String parsed = parseMarkdownSummaryResponse(responseStr);
-            if (parsed != null && !parsed.isBlank()) {
-                return parsed;
+            HttpRequest httpRequest = HttpRequest.post(summaryApiUrl)
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .body(JSONUtil.toJsonStr(request))
+                    .timeout(30000);
+            String token = serviceToken == null ? "" : serviceToken.trim();
+            if (!token.isEmpty()) {
+                httpRequest.header(ServiceTokenFilter.HEADER, token);
+            }
+            try (HttpResponse response = httpRequest.execute()) {
+                if (response.isOk()) {
+                    String parsed = parseMarkdownSummaryResponse(response.body());
+                    if (parsed != null && !parsed.isBlank()) {
+                        return parsed;
+                    }
+                }
             }
         } catch (Exception ignored) {
             // Fall back to a local markdown summary if the model endpoint is unavailable.

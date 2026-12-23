@@ -6,13 +6,15 @@
 
 以 [`main.py`](./main.py) 与 [`api/routes/assistant.py`](./api/routes/assistant.py) 实际暴露路由为准：
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/healthz` | 服务健康检查，返回 `{"code": 200, "data": {"status": "ok", "service": "nevermiss-flashwake-ai"}}` |
-| `POST` | `/api/analyze_group_messages` | 接收后端批量群聊消息与历史任务上下文，提炼结构化任务/日程条目 |
-| `POST` | `/api/generate_daily_summary` | 按日期汇总当日已提取条目，生成每日简报 |
-| `POST` | `/api/assistant/chat` | 非流式助理对话接口（按需通过内部只读工具查询后端上下文） |
-| `POST` | `/api/assistant/chat/stream` | 流式（SSE）助理对话接口，按事件流输出工具状态与回复增量 |
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| `GET` | `/healthz` | 公开 | 服务健康检查，返回 `{"code": 200, "data": {"status": "ok", "service": "nevermiss-flashwake-ai"}}`（不含任何敏感信息） |
+| `POST` | `/api/analyze_group_messages` | `X-Service-Token` | 接收后端批量群聊消息与历史任务上下文，提炼结构化任务/日程条目 |
+| `POST` | `/api/generate_daily_summary` | `X-Service-Token` | 按日期汇总当日已提取条目，生成每日简报 |
+| `POST` | `/api/assistant/chat` | `X-Service-Token` | 非流式助理对话接口（按需通过内部只读工具查询后端上下文） |
+| `POST` | `/api/assistant/chat/stream` | `X-Service-Token` | 流式（SSE）助理对话接口，按事件流输出工具状态与回复增量 |
+
+> **鉴权说明（fail-closed）**：除 `GET /healthz` 外，所有业务端点及 OpenAPI 文档端点均由 ASGI 中间件校验 `X-Service-Token` 请求头（常量时间比对 `SERVICE_INTERNAL_TOKEN`）。未配置 `SERVICE_INTERNAL_TOKEN`、缺失请求头或令牌不匹配时统一返回 `HTTP 401`。
 
 ## 本地运行
 
@@ -61,7 +63,7 @@ curl -s http://127.0.0.1:8000/healthz
 | `AI_AGENT_MAX_OUTPUT_ITEMS` | `50` | 单批次最多输出的提炼条目数 |
 | `AI_AGENT_MAX_TURNS` | `1` | 受控提炼循环最大轮次 |
 | `BACKEND_API_URL` | `http://127.0.0.1:8080` | 助理只读工具回查后端的基础地址 |
-| `SERVICE_INTERNAL_TOKEN` | 空 | 访问后端 `/internal/**` 所需的共享令牌，**必须与后端 `nevermiss.service.token`（环境变量 `NEVERMISS_SERVICE_TOKEN`）保持一致**；留空时后端将拒绝并返回 401 |
+| `SERVICE_INTERNAL_TOKEN` | 空（必填） | Java 后端与 AI 服务双向通信的共享令牌（**必须与后端 `NEVERMISS_SERVICE_TOKEN` / `nevermiss.service.token` 一致**）；用于校验 AI 入站 `/api/**` 请求（fail-closed：留空时所有业务端点返回 401）及携带至后端 `/internal/**` 只读工具接口 |
 | `ASSISTANT_TOOL_TIMEOUT_SECONDS` | `10` | 助理工具调用后端接口的超时时间（秒） |
 
 ## 提示词目录（`prompts/`）

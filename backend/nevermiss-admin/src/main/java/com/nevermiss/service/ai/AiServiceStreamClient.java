@@ -2,6 +2,7 @@ package com.nevermiss.service.ai;
 
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.nevermiss.common.security.ServiceTokenFilter;
 import com.nevermiss.model.dto.assistant.AssistantChatRequestDTO;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -37,6 +38,9 @@ public class AiServiceStreamClient {
     @Value("${ai.service.stream-read-timeout-ms:180000}")
     private int streamReadTimeoutMs;
 
+    @Value("${nevermiss.service.token:}")
+    private String serviceToken;
+
     private final OkHttpClient client = new OkHttpClient.Builder()
             // No overall call timeout: a long answer may legitimately stream for a while.
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -69,11 +73,15 @@ public class AiServiceStreamClient {
         }
         payload.set("messages", request.getMessages());
 
-        Request httpRequest = new Request.Builder()
+        Request.Builder requestBuilder = new Request.Builder()
                 .url(assistantChatStreamUrl)
                 .post(RequestBody.create(JSONUtil.toJsonStr(payload), JSON_TYPE))
-                .header("Accept", "text/event-stream")
-                .build();
+                .header("Accept", "text/event-stream");
+        String token = serviceToken == null ? "" : serviceToken.trim();
+        if (!token.isEmpty()) {
+            requestBuilder.header(ServiceTokenFilter.HEADER, token);
+        }
+        Request httpRequest = requestBuilder.build();
 
         OkHttpClient streamingClient = client.newBuilder()
                 .readTimeout(streamReadTimeoutMs, TimeUnit.MILLISECONDS)
