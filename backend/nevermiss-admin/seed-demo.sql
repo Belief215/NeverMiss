@@ -10,6 +10,8 @@
 --   mysql -u root -p never-miss < backend/nevermiss-admin/seed-demo.sql
 -- ---------------------------------------------------------------------------
 
+SET NAMES utf8mb4;
+
 USE `never-miss`;
 
 INSERT IGNORE INTO `sys_account` (

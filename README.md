@@ -14,7 +14,51 @@ NeverMiss（智群闪醒）是一个把飞书群聊消息用 AI 提取成任务�
 
 以下步骤均基于本机地址 `http://127.0.0.1` 与合成测试账号 `13800138000` 运行，不依赖任何线上私有环境。
 
-### 1. 初始化数据库与合成种子
+### 方式一：Docker Compose 一键启动（推荐，3 步跑起）
+
+内置编排 MySQL 8.0（自动导入 `init.sql` 建表与合成演示账号 `13800138000`）、Redis 7、MinIO、Python AI 服务与 Java 后端（移动端 `mobile/` 仍在宿主机使用 Flutter 启动）。
+
+```bash
+# 1. 克隆仓库并进入根目录
+git clone <your-repo-url> NeverMiss && cd NeverMiss
+
+# 2. 生成本地环境变量文件（默认值仅限本机开发，勿用于共享/公网环境；按需填入 DEEPSEEK_API_KEY 等）
+cp .env.example .env
+
+# 3. 一键构建并后台启动全部服务（按依赖健康检查顺序启动，数据卷持久化）
+docker compose up -d --build
+```
+
+查看状态与健康检查：
+
+```bash
+docker compose ps
+curl -s http://127.0.0.1:8080/actuator/health   # 预期：{"status":"UP"}
+curl -s http://127.0.0.1:8000/healthz           # 预期：{"code":200,"data":{"status":"ok","service":"nevermiss-flashwake-ai"}}
+```
+
+使用内置合成演示账号 `13800138000` 做核心接口冒烟：
+
+```bash
+TOKEN=$(curl -sS -X POST http://127.0.0.1:8080/auth/mobile/login \
+  -H 'Content-Type: application/json' \
+  -d '{"mobile":"13800138000"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["token"])')
+curl -sS http://127.0.0.1:8080/group-sources -H "Authorization: Bearer ${TOKEN}"
+```
+
+停止与清理（数据卷默认保留在 `nevermiss-mysql-data` / `nevermiss-redis-data` / `nevermiss-minio-data`）：
+
+```bash
+docker compose stop       # 仅停止容器，保留容器与数据卷
+docker compose down       # 停止并移除容器与网络，保留持久化数据卷
+docker compose down -v    # 停止并彻底清除全部本地数据卷（重置数据库与对象存储）
+```
+
+> 安全与端口说明：MySQL / Redis / MinIO 仅在 Compose 内部网络通信，不默认暴露到宿主机端口；后端与 AI 服务仅绑定 `127.0.0.1`（可通过 `.env` 的 `BACKEND_HOST_PORT` / `AI_HOST_PORT` 调整）。默认 `FEISHU_MESSAGE_ENABLED=false` 且 `DEEPSEEK_API_KEY` 留空，开箱即可本地跑起；接入真实飞书或 LLM 时请在本地 `.env` 填入对应凭据并重启。
+
+### 方式二：本机手动分端启动
+
+#### 1. 初始化数据库与合成种子
 
 准备 MySQL 8.0+、Redis 7+ 与 MinIO 后，执行建表及合成演示账号脚本（`init.sql` 已内置合成演示账号，也可按需单独执行 `seed-demo.sql`）：
 
@@ -26,7 +70,7 @@ mysql -h 127.0.0.1 -u root -p never-miss < backend/nevermiss-admin/seed-demo.sql
 
 合成演示账号默认手机号为 `13800138000`（已绑定合成平台身份，可直接用于本地联调和集成测试登录）。
 
-### 2. 启动后端服务（端口 8080）
+#### 2. 启动后端服务（端口 8080）
 
 ```bash
 cd backend/nevermiss-admin
@@ -41,7 +85,7 @@ cp src/main/resources/application.example.yml src/main/resources/application.yml
 
 默认监听 `http://127.0.0.1:8080`。详见 [`backend/nevermiss-admin/README.md`](./backend/nevermiss-admin/README.md)。
 
-### 3. 启动 AI 服务（端口 8000）
+#### 3. 启动 AI 服务（端口 8000）
 
 ```bash
 cd nevermiss-flashwake-ai
@@ -59,7 +103,7 @@ uvicorn main:app --host 127.0.0.1 --port 8000
 
 详见 [`nevermiss-flashwake-ai/README.md`](./nevermiss-flashwake-ai/README.md)。
 
-### 4. 启动移动端（Flutter）
+#### 4. 启动移动端（Flutter，独立于 Compose）
 
 ```bash
 cd mobile
@@ -67,7 +111,7 @@ flutter pub get
 ./tool/dev-run.sh
 ```
 
-`./tool/dev-run.sh` 会自动执行 `adb reverse tcp:8080 tcp:8080`，使 Android 真机或模拟器直接通过 `http://127.0.0.1:8080` 访问本机后端。详见 [`mobile/README.md`](./mobile/README.md)。
+`./tool/dev-run.sh` 会自动执行 `adb reverse tcp:8080 tcp:8080`，使 Android 真机或模拟器直接通过 `http://127.0.0.1:8080` 访问本机后端（无论是 Docker Compose 启动还是本机手动启动）。详见 [`mobile/README.md`](./mobile/README.md)。
 
 ## 配置与安全说明
 
@@ -89,9 +133,11 @@ flutter pub get
 ```text
 NeverMiss/
 ├── backend/
-│   └── nevermiss-admin/      # Spring Boot 后端服务、SQL 初始化与合成种子
-├── mobile/                   # Flutter 移动端工作台与开发脚本
-├── nevermiss-flashwake-ai/   # FastAPI AI 提炼与助理服务
+│   └── nevermiss-admin/      # Spring Boot 后端服务、Dockerfile、SQL 初始化与合成种子
+├── mobile/                   # Flutter 移动端工作台与开发脚本（独立于 Compose）
+├── nevermiss-flashwake-ai/   # FastAPI AI 提炼与助理服务、Dockerfile
+├── docker-compose.yml        # 本地一键启动编排（MySQL + Redis + MinIO + AI + 后端）
+├── .env.example              # Compose 环境变量模板（默认值仅限本机开发）
 ├── CONTRIBUTING.md           # Git 协作与贡献规范
 ├── LICENSE                   # Apache-2.0 开源协议
 └── README.md
