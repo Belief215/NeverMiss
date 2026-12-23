@@ -200,16 +200,28 @@ cp src/main/resources/application.example.yml src/main/resources/application.yml
 
 关键环境变量见 `application.example.yml`（含 `NEVERMISS_DB_PASSWORD`、`NEVERMISS_JWT_SECRET`、`NEVERMISS_SERVICE_TOKEN`、`FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`）。
 
+## 安全基线配置（CORS / Actuator / Swagger）
+
+所有暴露面均采用 **fail-closed** 默认策略，可通过 `application.yml` 或环境变量显式覆盖：
+
+| 配置项（`application.yml`） | 环境变量 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `nevermiss.security.cors.allowed-origins` | `NEVERMISS_CORS_ALLOWED_ORIGINS` | `http://localhost:{5173,3000,8080}` 与 `http://127.0.0.1:{5173,3000,8080}` | 逗号分隔的精确 Origin 白名单（同时应用于 HTTP CORS 与 `/ws` WebSocket）；**禁止通配符 `*`**，生产环境请显式设置为前端域名（如 `https://app.example.com`），置空则拒绝所有跨域请求。 |
+| `management.endpoints.web.exposure.include` | `NEVERMISS_ACTUATOR_EXPOSED_ENDPOINTS` | `health,info` | 通过 HTTP 暴露的 Actuator 端点清单；配合 `management.endpoint.health.show-details`（`NEVERMISS_ACTUATOR_HEALTH_SHOW_DETAILS`，默认 `never`）避免泄漏依赖详情。 |
+| `nevermiss.security.actuator.public-endpoints` | `NEVERMISS_ACTUATOR_PUBLIC_ENDPOINTS` | `health,info` | 允许匿名 `GET` 访问的 Actuator 端点白名单（仅允许 `health`/`info`，启动时拒绝 `*` 及 `env`/`beans`/`heapdump`/`mappings` 等敏感端点）；其余 `/actuator/**` 均强制鉴权，置空则全部需鉴权。 |
+| `springdoc.api-docs.enabled` / `springdoc.swagger-ui.enabled` | `NEVERMISS_OPENAPI_ENABLED` | 默认 `false`；`dev`/`local` profile 为 `true` | 控制是否启用 OpenAPI JSON 与 Swagger UI；生产 profile 默认关闭。 |
+| `nevermiss.security.openapi.public-access` | `NEVERMISS_OPENAPI_PUBLIC_ACCESS` | 留空（按 profile 自动判定） | 留空时仅在激活 `dev`/`local` profile（且未同时激活 `prod`/`production`）时允许匿名访问 `/v3/api-docs/**` 与 `/swagger-ui/**`；其余环境默认需鉴权，也可显式设为 `true`/`false` 覆盖。 |
+
 ## 启动方式
 
 ```bash
-mvn spring-boot:run
-```
+# 本地开发（开启 Swagger UI / OpenAPI）
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 
-或使用 Maven Wrapper：
-
-```bash
-./mvnw spring-boot:run
+# 生产部署（关闭 Swagger，显式注入生产 CORS 白名单与敏感凭据）
+SPRING_PROFILES_ACTIVE=prod \
+NEVERMISS_CORS_ALLOWED_ORIGINS="https://app.example.com" \
+java -jar target/nevermiss-admin-0.0.1-SNAPSHOT.jar
 ```
 
 ## 当前状态说明
