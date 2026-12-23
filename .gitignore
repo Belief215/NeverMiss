@@ -1,0 +1,59 @@
+# Dependencies and caches
+node_modules/
+.m2/repository/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Build outputs
+dist/
+target/
+build/
+
+# Local environment and IDE files
+.env
+.env.*
+!.env.example
+
+# Spring 配置：application.yml 承载各环境的真实凭据，不进入仓库。
+# 结构与说明见同目录的 application.example.yml。
+application.yml
+application-*.yml
+!application.example.yml
+!application-*.example.yml
+
+# Signing keys, certificates, and local platform configs
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.pfx
+key.properties
+local.properties
+google-services.json
+GoogleService-Info.plist
+
+# Private test data, crash dumps, and temporary task files
+home_test_data.sql
+hs_err_pid*.log
+TASK.md
+
+# IDE / editor files
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+
+# OS/editor noise
+.DS_Store
+*.swp
+*.swo
+
+# AI 助手工具的工作区配置（技能包、工作流、提示词），与项目本身无关。
+# 注意：`nevermiss-flashwake-ai/prompts/` 与 `harness/` **不属于**此类——
+# 它们是 AI 服务的运行时代码，必须保留。
+.claude/
+skills/
+CODEX.md

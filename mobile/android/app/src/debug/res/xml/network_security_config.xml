@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  **仅 debug 构建生效。**
+
+  Android 从 API 28 起默认禁止明文 HTTP（targetSdk=36 同样如此）。开发时后端
+  通常是 http://127.0.0.1:8080，因此 debug 需要显式放行明文，否则本地联调
+  全部被系统拦截。
+
+  这里刻意把放行范围限制在回环地址与内网调试主机，而不是全局
+  cleartextTrafficPermitted="true"：全局放行会连生产流量一起降级为明文。
+  release 构建不含本文件，因此 release **强制 HTTPS**——这是有意的，
+  不是遗漏。
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- 本机与 adb reverse 映射 -->
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <!-- 局域网内网调试（RFC1918） -->
+        <domain includeSubdomains="true">192.168.0.0</domain>
+    </domain-config>
+</network-security-config>

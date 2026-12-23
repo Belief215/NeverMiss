@@ -1,0 +1,5 @@
+# Python 3.11+（已在本地 Python 3.12.3 .venv 验证）
+fastapi==0.141.1
+uvicorn==0.52.4
+openai==3.8.0
+pydantic==2.13.5

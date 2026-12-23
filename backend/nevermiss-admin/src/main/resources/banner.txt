@@ -1,0 +1,11 @@
+${AnsiColor.BRIGHT_CYAN}
+ _   _                      __  __ _
+| \ | |                    |  \/  (_)
+|  \| | _____   _____ _ __ | \  / |_ ___ ___
+| . ` |/ _ \ \ / / _ \ '__|| |\/| | / __/ __|
+| |\  |  __/\ V /  __/ |   | |  | | \__ \__ \
+|_| \_|\___| \_/ \___|_|   |_|  |_|_|___/___/
+${AnsiColor.BRIGHT_WHITE}
+:: NeverMiss Intelligence Platform ::      (v${application.version})
+:: Spring Boot ::                          (v${spring-boot.version})
+${AnsiColor.DEFAULT}

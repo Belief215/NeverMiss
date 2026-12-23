@@ -1,0 +1,85 @@
+# NeverMiss 后端配置示例。
+#
+# 用法：复制为 `application.yml` 并填入本机值——
+#   cp application.example.yml application.yml
+#
+# `application.yml` **不参与版本控制**（见 .gitignore）：它承载各环境的真实
+# 凭据，不应进入仓库历史。本文件只保留**结构与说明**，所有敏感项默认为空。
+#
+# 为什么默认值一律留空，而不是给一个"开发用"的假值：
+# 一旦写成真实值，它就会随仓库公开——即便后来删掉，历史里仍在。
+# 空默认值 + 环境变量注入是唯一安全的形态。
+spring:
+  application:
+    name: nevermiss-admin
+
+  datasource:
+    url: ${NEVERMISS_DB_URL:jdbc:mysql://localhost:3306/never-miss}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${NEVERMISS_DB_USERNAME:root}
+    # 本机 MySQL 密码。留空则需通过环境变量提供。
+    password: ${NEVERMISS_DB_PASSWORD:}
+  sql:
+    init:
+#      schema-locations: classpath:db/schema-mysql.sql
+#      data-locations: classpath:db/data-mysql.sql
+  # Redis：docker run --name my-redis -p 6379:6379 -d redis
+  data:
+    redis:
+      host: ${NEVERMISS_REDIS_HOST:127.0.0.1}
+      database: ${NEVERMISS_REDIS_DATABASE:0}
+      port: ${NEVERMISS_REDIS_PORT:6379}
+
+server:
+  port: ${SERVER_PORT:8080}
+
+# JWT 配置。
+# secret 至少 32 字节；生产环境必须通过环境变量注入，不得使用开发默认值。
+jwt:
+  secret: ${NEVERMISS_JWT_SECRET:}
+  expiration: ${NEVERMISS_JWT_EXPIRATION:86400}
+
+# 飞书应用配置。app-id / app-secret 均从环境变量读取。
+feishu:
+  app-id: ${FEISHU_APP_ID:}
+  app-secret: ${FEISHU_APP_SECRET:}
+
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# MinIO 对象存储。access-key / secret-key 从环境变量读取。
+minio:
+  access-key: ${MINIO_ACCESS_KEY:}
+  secret-key: ${MINIO_SECRET_KEY:}
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  bucket: ${MINIO_BUCKET:nevermiss-bucket}
+
+ai:
+  service:
+    analyze-group-messages-url: ${NEVERMISS_AI_ANALYZE_GROUP_MESSAGES_URL:http://127.0.0.1:8000/api/analyze_group_messages}
+    assistant-chat-url: ${NEVERMISS_AI_ASSISTANT_CHAT_URL:http://127.0.0.1:8000/api/assistant/chat}
+    daily-summary-url: ${NEVERMISS_AI_DAILY_SUMMARY_URL:http://127.0.0.1:8000/api/generate_daily_summary}
+    markdown-summary-url: ${NEVERMISS_AI_MARKDOWN_SUMMARY_URL:http://127.0.0.1:8000/api/summarize}
+    request-timeout-ms: ${NEVERMISS_AI_REQUEST_TIMEOUT_MS:90000}
+    agent:
+      batch-lease-seconds: ${NEVERMISS_AI_BATCH_LEASE_SECONDS:300}
+      max-attempts: ${NEVERMISS_AI_BATCH_MAX_ATTEMPTS:3}
+
+knife4j:
+  setting:
+    language: zh_cn
+  enable: true
+
+nevermiss:
+  service:
+    # /internal/** 服务间调用的共享密钥（助理工具使用）。
+    # Fail-closed：未设置时所有内部端点都会被拒绝。
+    token: ${NEVERMISS_SERVICE_TOKEN:}
+  migration:
+    multi-platform-account:
+      enabled: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_ENABLED:false}
+      dry-run: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_DRY_RUN:true}
+      backup-confirmed: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_BACKUP_CONFIRMED:false}
+      audit-file: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_AUDIT_FILE:}
+      exit-after-run: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_EXIT_AFTER_RUN:false}

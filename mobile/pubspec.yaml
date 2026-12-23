@@ -1,0 +1,45 @@
+name: nevermiss_mobile
+description: "NeverMiss 智群闪醒 · 移动工作台（Flutter 原生 App）"
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # HTTP。对应 H5 的 utils/request.js（自建封装，非 uni.request）。
+  dio: ^5.8.0
+
+  # 登录态与本机偏好。对应 H5 的 localStorage / uni.setStorageSync。
+  shared_preferences: ^2.3.0
+
+  # 状态管理。与维护者既有 Flutter 工程（Pure-music）保持一致。
+  provider: ^6.1.2
+
+  # 下载文件的落盘位置。
+  #
+  # 只用 path_provider，**不引入权限插件**：Android 10+ 的分区存储下第三方
+  # 应用无法直接写公共 /Download，要写得额外接 MediaStore 或申请
+  # MANAGE_EXTERNAL_STORAGE（上架审核敏感）。这里改用应用专属目录
+  # （`getApplicationDirectories` / `getDownloadsDirectory`），无需任何存储
+  # 权限，也避开"权限只在 debug 生效、release 静默失效"的老坑。
+  path_provider: ^2.1.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # P0 端到端：在模拟器/真机上跑真实后端链路。
+  integration_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

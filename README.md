@@ -1,0 +1,109 @@
+# NeverMiss 智群闪醒
+
+NeverMiss（智群闪醒）是一个把飞书群聊消息用 AI 提取成任务、日程与文件线索，并汇总成每日简报的移动工作台。
+
+## 三端架构
+
+| 模块 | 目录 | 技术栈 | 职责 |
+| --- | --- | --- | --- |
+| 后端服务 | [`backend/nevermiss-admin`](./backend/nevermiss-admin) | Java 21（17+）/ Spring Boot 3.5.7 / MyBatis-Plus / MySQL / Redis / MinIO | 接入飞书事件流、Redis Stream 解耦落库、调度 AI 提炼、提供 JWT 鉴权 API 与文档处理 |
+| 移动端 App | [`mobile`](./mobile) | Flutter（`dio` / `provider` / `shared_preferences`） | 移动工作台：任务/日程视图、群聊洞察、每日简报、AI 助理对话与文档管理 |
+| AI 提炼引擎 | [`nevermiss-flashwake-ai`](./nevermiss-flashwake-ai) | Python 3.11+ / FastAPI / Uvicorn / OpenAI SDK（兼容 DeepSeek 等接口） | 群消息结构化任务提炼、每日简报生成与只读工具增强的流式助理对话 |
+
+## 快速开始
+
+以下步骤均基于本机地址 `http://127.0.0.1` 与合成测试账号 `13800138000` 运行，不依赖任何线上私有环境。
+
+### 1. 初始化数据库与合成种子
+
+准备 MySQL 8.0+、Redis 7+ 与 MinIO 后，执行建表及合成演示账号脚本（`init.sql` 已内置合成演示账号，也可按需单独执行 `seed-demo.sql`）：
+
+```bash
+mysql -h 127.0.0.1 -u root -p < backend/nevermiss-admin/init.sql
+# 如库已建好仅需补齐合成演示账号（幂等）：
+mysql -h 127.0.0.1 -u root -p never-miss < backend/nevermiss-admin/seed-demo.sql
+```
+
+合成演示账号默认手机号为 `13800138000`（已绑定合成平台身份，可直接用于本地联调和集成测试登录）。
+
+### 2. 启动后端服务（端口 8080）
+
+```bash
+cd backend/nevermiss-admin
+cp src/main/resources/application.example.yml src/main/resources/application.yml
+```
+
+按 `application.example.yml` 注释通过环境变量注入本机数据库、JWT 密钥、MinIO、飞书凭据与内部服务令牌（`NEVERMISS_SERVICE_TOKEN`），然后启动：
+
+```bash
+./mvnw spring-boot:run
+```
+
+默认监听 `http://127.0.0.1:8080`。详见 [`backend/nevermiss-admin/README.md`](./backend/nevermiss-admin/README.md)。
+
+### 3. 启动 AI 服务（端口 8000）
+
+```bash
+cd nevermiss-flashwake-ai
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+在 `.env` 中填入 `DEEPSEEK_API_KEY` 与 `SERVICE_INTERNAL_TOKEN`（须与后端 `NEVERMISS_SERVICE_TOKEN` 一致），启动服务：
+
+```bash
+uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+详见 [`nevermiss-flashwake-ai/README.md`](./nevermiss-flashwake-ai/README.md)。
+
+### 4. 启动移动端（Flutter）
+
+```bash
+cd mobile
+flutter pub get
+./tool/dev-run.sh
+```
+
+`./tool/dev-run.sh` 会自动执行 `adb reverse tcp:8080 tcp:8080`，使 Android 真机或模拟器直接通过 `http://127.0.0.1:8080` 访问本机后端。详见 [`mobile/README.md`](./mobile/README.md)。
+
+## 配置与安全说明
+
+- **环境变量注入**：后端敏感项（数据库密码、`NEVERMISS_JWT_SECRET`、`FEISHU_APP_ID` / `FEISHU_APP_SECRET`、`MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY`、`NEVERMISS_SERVICE_TOKEN`）及 AI 服务密钥（`DEEPSEEK_API_KEY`、`SERVICE_INTERNAL_TOKEN`）默认留空，推荐通过环境变量或本地未跟踪配置文件注入。
+- **真实配置不入仓**：`application.yml`、`.env`、签名密钥库（`*.jks` / `*.keystore` / `key.properties`）等均已在 `.gitignore` 中忽略，请勿提交到版本库。
+
+## 飞书应用接入要点
+
+如需连接真实飞书群聊事件：
+1. 在飞书开放平台创建企业自建应用并开启**机器人**能力。
+2. 订阅事件：`im.message.receive_v1`（接收群消息）及机器人进群事件，事件订阅方式选择**使用长连接接收事件**（WebSocket 模式，后端已集成 Feishu SDK 长连接客户端，无需公网回调域名）。
+3. 授予读取群信息、群成员及消息所需权限，发布应用版本并拉入目标测试群。
+4. 将应用的 `App ID` 和 `App Secret` 通过 `FEISHU_APP_ID`、`FEISHU_APP_SECRET` 注入后端即可。
+
+## 目录结构
+
+```text
+NeverMiss/
+├── backend/
+│   └── nevermiss-admin/      # Spring Boot 后端服务、SQL 初始化与合成种子
+├── mobile/                   # Flutter 移动端工作台与开发脚本
+├── nevermiss-flashwake-ai/   # FastAPI AI 提炼与助理服务
+├── CONTRIBUTING.md           # Git 协作与贡献规范
+├── LICENSE                   # Apache-2.0 开源协议
+└── README.md
+```
+
+## 占位素材说明
+
+- **应用图标**：`mobile` 中 Android（`mipmap-*`、`drawable/ic_launcher_foreground.png`）与 iOS（`AppIcon.appiconset`）全部 21 张应用图标 PNG 均为程序生成的纯色字母标（`NM`）开源占位图，并非最终品牌视觉素材；正式发版前请替换为自有版权图标。
+- **测试文档样本**：后端测试夹具 `legacy-template.doc` / `legacy-template.docx` 为完全虚构的合成样本，可自由再分发。
+
+## 贡献与协作
+
+分支策略、提交信息规范与 PR 协作流程请见 [`CONTRIBUTING.md`](./CONTRIBUTING.md)。
+
+## License
+
+本项目采用 **[Apache-2.0](./LICENSE)** 开源协议。

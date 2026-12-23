@@ -1,0 +1,234 @@
+# nevermiss-admin
+
+`nevermiss-admin` 是一个面向群聊消息智能提取场景的后端服务。项目负责接入飞书群消息，将消息流解耦后落库，再调用外部 AI 服务提炼任务、日程、文件和洞察结果，最后向前端提供统计与分页查询接口。
+
+## 技术栈
+
+- Java 21
+- Spring Boot 3
+- MyBatis-Plus
+- MySQL
+- Redis / Redisson
+- WebSocket / STOMP
+- Spring Security
+- Feishu OpenAPI SDK
+
+## 核心能力
+
+- 接收飞书群消息事件
+- 通过 Redis Stream 做消息缓冲和解耦
+- 将原始消息持久化到 MySQL
+- 定时批量调用 Python AI 服务
+- 存储 AI 结构化提取结果
+- 提供洞察统计和任务分页查询接口
+
+## 模块图
+
+```mermaid
+flowchart LR
+    A[Feishu Platform] --> B[FeishuMessageServiceImpl<br/>飞书事件接入]
+    B --> C[Redis Stream<br/>feishu:message:stream]
+
+    C --> D[FeishuMessageConsumer<br/>消息消费/过滤]
+    D --> E[(MySQL<br/>raw_message)]
+    B --> F[(MySQL<br/>sys_group / sys_user / sys_user_group_relation)]
+
+    E --> G[AiTaskDispatchJob<br/>定时分发待处理消息]
+    G --> H[AiHttpClientServiceImpl<br/>异步 HTTP 调用]
+    H --> I[Python AI Service<br/>127.0.0.1:8000]
+    I --> H
+    H --> J[(MySQL<br/>extracted_item)]
+
+    K[InsightController] --> L[GroupServiceImpl]
+    L --> F
+    L --> E
+    L --> J
+
+    M[WebSocketConfig / GroupController<br/>实时群聊演示模块] --> N[STOMP WebSocket Client]
+
+    O[SecurityConfig / CorsConfig] -.全局配置.-> K
+    O -.全局配置.-> M
+    P[AiThreadPoolConfig] -.异步线程池.-> H
+    Q[StreamGroupInit / FeishuMessageTaskRunner] -.应用启动初始化.-> B
+    Q -.应用启动初始化.-> D
+```
+
+## 主业务时序图
+
+```mermaid
+sequenceDiagram
+    participant FS as Feishu
+    participant FM as FeishuMessageServiceImpl
+    participant RS as Redis Stream
+    participant FC as FeishuMessageConsumer
+    participant DB as MySQL
+    participant JOB as AiTaskDispatchJob
+    participant AIHTTP as AiHttpClientServiceImpl
+    participant PY as Python AI Service
+    participant API as InsightController
+    participant SVC as GroupServiceImpl
+
+    FS->>FM: 推送群消息事件
+    FM->>RS: add(message fields)
+
+    loop 每 3 秒
+        FC->>RS: readGroup(count=10)
+        RS-->>FC: 未投递消息
+        FC->>FC: 文本过滤/L1 规则
+        FC->>DB: insert raw_message
+        FC->>RS: ack
+    end
+
+    loop 每 30 秒
+        JOB->>SVC: getPendingMessages()
+        SVC->>DB: query raw_message(processed=0)
+        DB-->>SVC: pending messages
+        SVC-->>JOB: 待处理消息
+
+        JOB->>JOB: 按 groupId 分组
+        JOB->>SVC: updateProcessedStatus(..., 1)
+        SVC->>DB: update raw_message
+
+        JOB->>AIHTTP: callPythonAgentAsync(batchDTO)
+        AIHTTP->>PY: POST /api/analyze_group_messages
+        PY-->>AIHTTP: AI 结构化结果 JSON
+        AIHTTP->>SVC: saveBatch(extractedItems)
+        SVC->>DB: insert extracted_item
+
+        alt AI 调用失败
+            AIHTTP->>SVC: updateProcessedStatus(..., 3)
+            SVC->>DB: update raw_message
+        end
+    end
+
+    API->>SVC: getStats / getTaskPage
+    SVC->>DB: query sys_user_group_relation + extracted_item
+    DB-->>SVC: 统计/分页结果
+    SVC-->>API: VO / PageDTO
+```
+
+## 入群同步时序图
+
+```mermaid
+sequenceDiagram
+    participant FS as Feishu
+    participant FM as FeishuMessageServiceImpl
+    participant LARK as Feishu OpenAPI
+    participant DB as MySQL
+    participant SVC as GroupServiceImpl
+
+    FS->>FM: 机器人被拉入群
+    FM->>LARK: 获取群信息
+    LARK-->>FM: chat info
+    FM->>SVC: createGroup()
+    SVC->>DB: insert sys_group
+
+    FM->>LARK: 获取群成员
+    LARK-->>FM: members
+    FM->>DB: select/insert sys_user
+    FM->>DB: insert sys_user_group_relation
+    FM->>DB: update sys_group.member_count
+```
+
+## 主要模块说明
+
+### 1. 飞书接入层
+
+- `FeishuMessageServiceImpl`
+- 职责：接收飞书事件、监听机器人入群、接收群消息、写入 Redis Stream
+
+### 2. 消息缓冲层
+
+- Redis Stream `feishu:message:stream`
+- 职责：削峰、解耦、避免飞书事件处理和数据库落库强绑定
+
+### 3. 消费落库层
+
+- `FeishuMessageConsumer`
+- 职责：消费 Stream、过滤低价值消息、写入 `raw_message`
+
+### 4. AI 调度层
+
+- `AiTaskDispatchJob`
+- 职责：扫描 `processed=0` 的消息，按群组打包成批次任务
+
+### 5. AI 调用层
+
+- `AiHttpClientServiceImpl`
+- 职责：异步调用 Python 服务，解析返回结果，写入 `extracted_item`
+
+### 6. 查询接口层
+
+- `InsightController`
+- `GroupServiceImpl`
+- 职责：统计今日洞察、高优先级事项、分页查询 AI 提取结果
+
+### 7. 辅助模块
+
+- `AiThreadPoolConfig`：AI 异步线程池
+- `SecurityConfig`：接口安全配置
+- `CorsConfig`：跨域配置
+- `WebSocketConfig`、`GroupController`：WebSocket 演示模块
+- `StreamGroupInit`、`FeishuMessageTaskRunner`：应用启动初始化
+
+## 数据表概览
+
+- `sys_user`：用户信息
+- `sys_group`：群组信息
+- `sys_user_group_relation`：用户与群组关系
+- `raw_message`：原始消息流水
+- `extracted_item`：AI 提取后的结构化结果
+
+初始化 SQL 见 [`init.sql`](./init.sql)。
+
+## 本地运行前提
+
+启动项目前，需要准备以下依赖与环境：
+
+- JDK 21（Spring Boot 3.5.7 要求 JDK 17+，本项目 `pom.xml` 配置为 Java 21），支持直接使用仓库内置 `./mvnw`
+- MySQL 8.0+：先导入 [`init.sql`](./init.sql) 建库建表（已内置合成演示账号 `13800138000` 及绑定平台身份）；若库已初始化，可单独幂等执行 [`seed-demo.sql`](./seed-demo.sql)
+- Redis 7+（用于 Redis Stream 缓冲与 Redisson 分布式锁，默认 `127.0.0.1:6379`）
+- MinIO（对象存储，用于文件上传与文档生成产物存储，默认 `http://127.0.0.1:9000`）
+- 飞书应用配置（通过环境变量 `FEISHU_APP_ID` / `FEISHU_APP_SECRET` 注入）
+- Python AI 服务，默认地址为 `http://127.0.0.1:8000/api/analyze_group_messages`
+
+配置方式：先复制示例模板再通过环境变量注入敏感项（真实 `application.yml` 不入仓，已在 `.gitignore` 中忽略）：
+
+```bash
+cp src/main/resources/application.example.yml src/main/resources/application.yml
+```
+
+关键环境变量见 `application.example.yml`（含 `NEVERMISS_DB_PASSWORD`、`NEVERMISS_JWT_SECRET`、`NEVERMISS_SERVICE_TOKEN`、`FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`）。
+
+## 启动方式
+
+```bash
+mvn spring-boot:run
+```
+
+或使用 Maven Wrapper：
+
+```bash
+./mvnw spring-boot:run
+```
+
+## 当前状态说明
+
+项目核心业务链路已经成型并具备基础工程保障：
+
+- JWT 鉴权体系与 `/internal/**` 服务间共享令牌（`nevermiss.service.token`）已接入，`application.example.yml` 采用空默认值 + 环境变量注入，不含明文凭据
+- 后端已建立 44+ 个自动化单元测试，覆盖飞书事件解析、鉴权链路、多平台账号迁移、AI 批处理调度与文档结构提取/转换回归
+- 本地联调示例全部基于 `127.0.0.1` 与合成测试账号 `13800138000`，移动端图标及文档测试夹具均为可自由再分发的占位/合成资源
+
+同时，项目仍未完成面向公网生产环境的全面治理，后续仍需补齐：
+
+- 容器化编排（Docker Compose / K8s）与一键部署流水线
+- 生产级可观测性（结构化审计日志、指标监控与告警）
+- 接口限流、熔断降级与高并发压测验证
+- 部分早期演示代码（如 WebSocket 演示端点）的清理与收敛
+
+更准确地说，这是一个已经跑通主业务闭环与基础安全/测试基线、但仍需按实际部署场景补齐生产化治理的后端服务。
+
+## License
+
+Apache-2.0
