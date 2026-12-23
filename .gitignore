@@ -17,10 +17,12 @@ build/
 
 # Spring 配置：application.yml 承载各环境的真实凭据，不进入仓库。
 # 结构与说明见同目录的 application.example.yml。
+# 仅放行 src/test/resources/application-test.yml（纯占位/合成测试配置，不含任何真实凭据）。
 application.yml
 application-*.yml
 !application.example.yml
 !application-*.example.yml
+!backend/nevermiss-admin/src/test/resources/application-test.yml
 
 # Signing keys, certificates, and local platform configs
 *.jks

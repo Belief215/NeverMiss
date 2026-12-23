@@ -55,20 +55,14 @@ docs: clarify clean-checkout test commands in CONTRIBUTING
 
 ### 1. 后端（`backend/nevermiss-admin`）
 
-在无本地 `application.yml` 的干净检出中，通过 `application.example.yml` 与仅测试用占位环境变量运行全部单测：
+仓库已内置仅用于测试的占位配置 `src/test/resources/application-test.yml`，干净检出无需本地 `application.yml` 或外部服务即可直接运行全部单测：
 
 ```bash
 cd backend/nevermiss-admin
-SPRING_CONFIG_LOCATION="classpath:/application.example.yml" \
-NEVERMISS_JWT_SECRET="test-only-jwt-secret-32-bytes-min!!" \
-MINIO_ACCESS_KEY="test-only-access" \
-MINIO_SECRET_KEY="test-only-secret" \
-FEISHU_APP_ID="test-only-app-id" \
-FEISHU_APP_SECRET="test-only-secret" \
 ./mvnw test
 ```
 
-> 如本机已按 [`backend/nevermiss-admin/README.md`](./backend/nevermiss-admin/README.md) 准备好 `application.yml`，也可直接运行 `./mvnw test`。
+> 请勿向 `application-test.yml` 写入任何真实凭据；本地联调配置请按 [`backend/nevermiss-admin/README.md`](./backend/nevermiss-admin/README.md) 使用被 `.gitignore` 忽略的 `application.yml`。
 
 ### 2. 移动端（`mobile`）
 

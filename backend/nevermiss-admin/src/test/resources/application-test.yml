@@ -1,0 +1,79 @@
+# 仅用于自动化测试（@ActiveProfiles("test")）的占位/合成配置。
+# 严禁在此文件写入任何真实凭据、生产地址或真实个人数据。
+# 目的：保证干净检出与 CI 环境中无需本机 application.yml 或外部服务即可直接运行 `./mvnw test`。
+spring:
+  application:
+    name: nevermiss-admin-test
+  task:
+    scheduling:
+      enabled: false
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/never-miss
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: test-only-user
+    password: ""
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      database: 0
+
+# 仅测试用合成密钥（HS256 要求 >= 32 字节），严禁用于任何真实环境。
+jwt:
+  secret: test-only-jwt-secret-32-bytes-min!!
+  expiration: 3600
+
+# 飞书测试占位配置；测试环境默认关闭长连接接入，不连外部网络。
+feishu:
+  app-id: test-only-app-id
+  app-secret: test-only-secret
+  message:
+    enabled: false
+
+# MinIO 测试占位配置（客户端构建不发起网络请求）。
+minio:
+  endpoint: http://127.0.0.1:9000
+  access-key: test-only-access
+  secret-key: test-only-secret
+  bucket: test-only-bucket
+
+ai:
+  service:
+    analyze-group-messages-url: http://127.0.0.1:8000/api/analyze_group_messages
+    assistant-chat-url: http://127.0.0.1:8000/api/assistant/chat
+    assistant-chat-stream-url: http://127.0.0.1:8000/api/assistant/chat/stream
+    daily-summary-url: http://127.0.0.1:8000/api/generate_daily_summary
+    markdown-summary-url: http://127.0.0.1:8000/api/summarize
+    request-timeout-ms: 5000
+    stream-read-timeout-ms: 5000
+    agent:
+      batch-lease-seconds: 300
+      max-attempts: 3
+
+# 与安全基线一致：Actuator 最小暴露且禁用依赖健康探针，Swagger 默认关闭。
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+  health:
+    db:
+      enabled: false
+    redis:
+      enabled: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+nevermiss:
+  service:
+    token: ""
+  migration:
+    multi-platform-account:
+      enabled: false
