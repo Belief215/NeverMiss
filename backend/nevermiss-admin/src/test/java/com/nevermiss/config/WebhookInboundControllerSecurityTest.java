@@ -102,6 +102,28 @@ class WebhookInboundControllerSecurityTest {
     }
 
     @Test
+    void postInboundRejectsOversizedDeclaredContentLengthAndOversizedBodyWithHttp413() throws Exception {
+        // 1. 声明的 Content-Length 超限时在读取请求体前直接返回 413
+        var declaredOversized = mockMvc.perform(post("/webhooks/inbound/whk_nonexistent")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Content-Length", "524288"))
+                .andReturn()
+                .getResponse();
+        assertEquals(413, declaredOversized.getStatus(), "Declared oversized Content-Length must return HTTP 413");
+        assertTrue(declaredOversized.getContentAsString().contains("\"code\":413"));
+
+        // 2. 实际流式请求体超过默认 262144B 时直接截断并返回 413
+        byte[] oversizedBody = new byte[262145];
+        var streamedOversized = mockMvc.perform(post("/webhooks/inbound/whk_nonexistent")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(oversizedBody))
+                .andReturn()
+                .getResponse();
+        assertEquals(413, streamedOversized.getStatus(), "Oversized body must return HTTP 413");
+        assertTrue(streamedOversized.getContentAsString().contains("\"code\":413"));
+    }
+
+    @Test
     void getInboundAndManagementEndpointsStillRequireJwt() throws Exception {
         int getInboundStatus = mockMvc.perform(get("/webhooks/inbound/whk_nonexistent"))
                 .andReturn()

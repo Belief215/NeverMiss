@@ -9,10 +9,12 @@ import com.nevermiss.model.mapper.ExtractedItemFileRelationMapper;
 import com.nevermiss.model.mapper.ExtractedItemMapper;
 import com.nevermiss.model.mapper.SysFileMapper;
 import com.nevermiss.service.SysFileService;
+import com.nevermiss.service.resource.PlatformResourceDownloaderRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
@@ -38,6 +40,9 @@ public class SysFileServiceImpl implements SysFileService {
     @Autowired
     private ExtractedItemMapper extractedItemMapper;
 
+    @Autowired(required = false)
+    private PlatformResourceDownloaderRegistry resourceDownloaderRegistry;
+
     /**
      * 架构核心点：AI 结果与实体文件的“交收大厅”
      * 当 AI 从一堆聊天记录中提取出任务，且其中包含了文件引用时，通过此方法建立血缘关系。
@@ -52,7 +57,7 @@ public class SysFileServiceImpl implements SysFileService {
         List<RawMessage> resourceMessages = new java.util.ArrayList<>();
         for (RawMessage rawMessage : rawMessages) {
             rawMessageMap.put(rawMessage.getMessageId(), rawMessage);
-            if (rawMessage.isResourceMessage()) {
+            if (isDownloadableResource(rawMessage)) {
                 resourceMessages.add(rawMessage);
             }
         }
@@ -64,7 +69,7 @@ public class SysFileServiceImpl implements SysFileService {
                 if (extractedItem.getSourceMsgIds() != null) {
                     for (String sourceMsgId : extractedItem.getSourceMsgIds()) {
                         RawMessage rawMessage = rawMessageMap.get(sourceMsgId);
-                        if (rawMessage == null || !rawMessage.isResourceMessage()) {
+                        if (!isDownloadableResource(rawMessage)) {
                             continue;
                         }
                         registerResourceForExtractedItem(rawMessage, extractedItem);
@@ -89,10 +94,29 @@ public class SysFileServiceImpl implements SysFileService {
             }
         }
 
-        // AI 关联结果不稳定时，仍先把真实资源消息登记为待同步文件，避免文件资产丢失。
+        // AI 关联结果不稳定时，仍先把真实可下载的资源消息登记为待同步文件，避免文件资产丢失。
         for (RawMessage resourceMessage : resourceMessages) {
             findOrCreateSysFile(resourceMessage, null);
         }
+    }
+
+    /**
+     * 仅登记具备真实平台资源标识且存在对应平台下载器的附件消息，
+     * 避免无下载器平台（如 Webhook）产生永久滞留 sync_status=0 的孤立记录。
+     */
+    boolean isDownloadableResource(RawMessage rawMessage) {
+        if (rawMessage == null || !rawMessage.isResourceMessage()) {
+            return false;
+        }
+        boolean hasResourceKey = (rawMessage.getImageKey() != null && !rawMessage.getImageKey().isBlank())
+                || (rawMessage.getFileKey() != null && !rawMessage.getFileKey().isBlank());
+        if (!hasResourceKey) {
+            return false;
+        }
+        if (resourceDownloaderRegistry != null && rawMessage.getPlatformType() != null) {
+            return resourceDownloaderRegistry.supports(rawMessage.getPlatformType());
+        }
+        return true;
     }
 
     // 状态机流转区：供FileSyncJob 定时任务调用
@@ -102,6 +126,20 @@ public class SysFileServiceImpl implements SysFileService {
         LambdaQueryWrapper<SysFile> wrapper = new LambdaQueryWrapper<>();
         // 0-待同步，按创建时间排队，保证先发的文件先下载
         wrapper.eq(SysFile::getSyncStatus, 0)
+                .orderByAsc(SysFile::getCreatedAt)
+                .last("LIMIT " + pageSize);
+        return sysFileMapper.selectList(wrapper);
+    }
+
+    @Override
+    public List<SysFile> listPendingSyncFiles(int limit, Collection<Integer> supportedPlatformTypes) {
+        if (supportedPlatformTypes == null || supportedPlatformTypes.isEmpty()) {
+            return List.of();
+        }
+        int pageSize = limit <= 0 ? 20 : limit;
+        LambdaQueryWrapper<SysFile> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(SysFile::getSyncStatus, 0)
+                .in(SysFile::getPlatformType, supportedPlatformTypes)
                 .orderByAsc(SysFile::getCreatedAt)
                 .last("LIMIT " + pageSize);
         return sysFileMapper.selectList(wrapper);

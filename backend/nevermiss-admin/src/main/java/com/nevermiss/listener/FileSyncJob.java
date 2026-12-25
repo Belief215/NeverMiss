@@ -36,7 +36,11 @@ public class FileSyncJob {
 
     @Scheduled(fixedDelay = 60000)
     public void syncPendingFiles() {
-        List<SysFile> pendingFiles = sysFileService.listPendingSyncFiles(20);
+        List<Integer> supportedPlatforms = resourceDownloaderRegistry.supportedPlatformCodes();
+        if (supportedPlatforms.isEmpty()) {
+            return;
+        }
+        List<SysFile> pendingFiles = sysFileService.listPendingSyncFiles(20, supportedPlatforms);
 
         for (SysFile pendingFile : pendingFiles) {
             if (!resourceDownloaderRegistry.supports(pendingFile.getPlatformType())) {

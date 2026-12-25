@@ -7,6 +7,7 @@ import com.nevermiss.config.WebhookIngestionProperties;
 import com.nevermiss.ingestion.InboundMessageGateway;
 import com.nevermiss.ingestion.NormalizedInboundMessage;
 import com.nevermiss.ingestion.webhook.WebhookMessageAdapter;
+import com.nevermiss.ingestion.webhook.WebhookSecretCipher;
 import com.nevermiss.ingestion.webhook.WebhookSignatureVerifier;
 import com.nevermiss.model.dto.webhook.WebhookSecretRotateDTO;
 import com.nevermiss.model.dto.webhook.WebhookSourceCreateDTO;
@@ -67,6 +68,11 @@ class WebhookSourceServiceImplTest {
         assertTrue(created1.getSigningSecret().startsWith("whsec_"));
         assertTrue(created1.getSecretPreview().startsWith("whsec_****"));
         assertNotEquals(created1.getSigningSecret(), created1.getSecretPreview());
+        // 数据库存储行必须为 AES-256-GCM 密文，绝不明文落库
+        InboundWebhookSource stored1 = state.sourcesById.get(created1.getId());
+        assertTrue(WebhookSecretCipher.isEncrypted(stored1.getActiveSecret()));
+        assertFalse(stored1.getActiveSecret().contains(created1.getSigningSecret()));
+        assertFalse(stored1.getActiveSecret().contains("whsec_"));
         assertEquals(PlatformType.WEBHOOK.getCode(), created1.getPlatformType());
         assertEquals("Webhook", created1.getPlatformTypeDesc());
         assertEquals(1, created1.getSecretVersion());
@@ -117,6 +123,12 @@ class WebhookSourceServiceImplTest {
         assertEquals(2, rotatedV2.getSecretVersion());
         assertNotEquals(secretV1, secretV2);
         assertNotNull(rotatedV2.getPreviousSecretExpiresAt());
+        // 轮换后新旧两槽均以密文落库
+        InboundWebhookSource storedV2 = state.sourcesById.get(created.getId());
+        assertTrue(WebhookSecretCipher.isEncrypted(storedV2.getActiveSecret()));
+        assertTrue(WebhookSecretCipher.isEncrypted(storedV2.getPreviousSecret()));
+        assertFalse(storedV2.getActiveSecret().contains(secretV2));
+        assertFalse(storedV2.getPreviousSecret().contains(secretV1));
 
         // 宽限期内：v1 与 v2 均可验签通过
         WebhookInboundAckVO ackWithV1 = signedIngest(service, state.clock.get(), created.getSourceKey(), secretV1, "msg-v1");
@@ -203,6 +215,38 @@ class WebhookSourceServiceImplTest {
                 () -> service.ingest(created.getSourceKey(), "1", "sha256=abc", "{}".getBytes(StandardCharsets.UTF_8))).getCode());
     }
 
+    @Test
+    void rejectsCreateWithoutMasterKeyAndRejectsUnsupportedWebhookAttachmentTypes() {
+        State state = new State();
+        state.addAccount(900L, "账号A", 1);
+
+        // 主密钥未配置时 Fail-closed 拒绝建源，不落任何明文或群组记录
+        WebhookIngestionProperties unconfiguredProps = new WebhookIngestionProperties();
+        unconfiguredProps.setSecretEncryptionKey("");
+        WebhookSourceServiceImpl unconfiguredService = newServiceWithExactProps(state, unconfiguredProps);
+        WebhookSourceCreateDTO req = new WebhookSourceCreateDTO();
+        req.setName("未配置密钥群");
+        assertEquals(500, assertThrows(BusinessException.class, () -> unconfiguredService.createSource(900L, req)).getCode());
+        assertTrue(state.sourcesById.isEmpty());
+        assertTrue(state.groupsById.isEmpty());
+
+        // 配置主密钥后创建成功，但传入 image/file/folder 附件消息必须明确返回 400 拒绝
+        WebhookSourceServiceImpl service = newService(state, new WebhookIngestionProperties());
+        WebhookSourceSecretVO created = service.createSource(900L, req);
+        for (String unsupportedType : List.of("file", "image", "folder")) {
+            String body = "{\"messageId\":\"att-" + unsupportedType + "\",\"messageType\":\"" + unsupportedType + "\",\"fileName\":\"a.pdf\"}";
+            byte[] raw = body.getBytes(StandardCharsets.UTF_8);
+            long ts = state.clock.get().instant().getEpochSecond();
+            String sig = WebhookSignatureVerifier.sign(created.getSigningSecret(), ts, raw);
+            BusinessException ex = assertThrows(
+                    BusinessException.class,
+                    () -> service.ingest(created.getSourceKey(), String.valueOf(ts), sig, raw)
+            );
+            assertEquals(400, ex.getCode());
+        }
+        assertTrue(state.published.isEmpty());
+    }
+
     private WebhookInboundAckVO signedIngest(
             WebhookSourceServiceImpl service,
             Clock clock,
@@ -218,6 +262,13 @@ class WebhookSourceServiceImplTest {
     }
 
     private WebhookSourceServiceImpl newService(State state, WebhookIngestionProperties props) {
+        if (props.getSecretEncryptionKey() == null || props.getSecretEncryptionKey().isBlank()) {
+            props.setSecretEncryptionKey("test-only-webhook-enc-key-32bytes!!");
+        }
+        return newServiceWithExactProps(state, props);
+    }
+
+    private WebhookSourceServiceImpl newServiceWithExactProps(State state, WebhookIngestionProperties props) {
         Clock delegatingClock = new Clock() {
             @Override
             public ZoneId getZone() {
@@ -263,6 +314,7 @@ class WebhookSourceServiceImplTest {
                 groupMapper(state),
                 relationMapper(state),
                 new WebhookSignatureVerifier(),
+                new WebhookSecretCipher(props),
                 new WebhookMessageAdapter(),
                 fakeGateway,
                 props,
