@@ -2,7 +2,7 @@ name: nevermiss_mobile
 description: "NeverMiss 智群闪醒 · 移动工作台（Flutter 原生 App）"
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 0.1.0+1
 
 environment:
   sdk: ^3.13.0

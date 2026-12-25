@@ -276,7 +276,7 @@ extension _SettingsPanelWidgets on _SettingsPageState {
             ),
             const SizedBox(height: 2),
             Text(
-              '版本信息不可用',
+              'v0.1.0',
               style: NmTextStyles.caption.copyWith(
                 fontSize: 11,
                 color: c.inkPlaceholder,

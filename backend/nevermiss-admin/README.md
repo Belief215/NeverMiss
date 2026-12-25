@@ -1,56 +1,54 @@
 # nevermiss-admin
 
-`nevermiss-admin` 是一个面向群聊消息智能提取场景的后端服务。项目负责接入飞书群消息，将消息流解耦后落库，再调用外部 AI 服务提炼任务、日程、文件和洞察结果，最后向前端提供统计与分页查询接口。
+`nevermiss-admin` 是 NeverMiss（智群闪醒，`v0.1.0` 开源自托管版）的 Java 后端服务。项目以**通用 Webhook 为入站地基、飞书等第三方平台为适配对象**，将多源群聊消息经 Redis Stream 解耦落库，再通过受控批次调度 Python AI 服务提炼任务、日程、文件与每日简报，并向移动端提供 JWT 鉴权 API 与文档生成/转换能力。
 
 ## 技术栈
 
 - Java 21
-- Spring Boot 3
+- Spring Boot 3.5.7
+- Flyway 11.7.2（`V1`–`V4` 增量迁移）
 - MyBatis-Plus
-- MySQL
-- Redis / Redisson
-- WebSocket / STOMP
-- Spring Security
+- MySQL 8.0+
+- Redis 7 / Redisson
+- Spring Security（JWT + `X-Service-Token` + BCrypt）
 - Feishu OpenAPI SDK
+- MinIO 对象存储
 
 ## 核心能力
 
-- 接收飞书群消息事件
-- 通过 Redis Stream 做消息缓冲和解耦
-- 将原始消息持久化到 MySQL
-- 定时批量调用 Python AI 服务
-- 存储 AI 结构化提取结果
-- 提供洞察统计和任务分页查询接口
+- 统一多源消息入站（飞书长连接 + 通用 HMAC-SHA256 Webhook，支持 AES-256-GCM 密钥静态加密与宽限期轮换）
+- 通过统一 Redis Stream（`nevermiss:inbound:stream`）解耦落库与 L1 过滤去重
+- 受控 AI 批次状态机（租约、重试与死信队列恢复）调度 Python AI 服务
+- 存储 AI 结构化提取结果（`extracted_item`）与每日简报（`user_ai_daily_summary`）
+- 提供密码登录（默认关闭免密、统一 401 防枚举、IP+手机号 429 限流）、洞察统计、分页查询与助理只读内部工具接口
 
 ## 模块图
 
 ```mermaid
 flowchart LR
-    A[Feishu Platform] --> B[FeishuMessageServiceImpl<br/>飞书事件接入]
-    B --> C[Redis Stream<br/>feishu:message:stream]
+    A1[Feishu OpenAPI 长连接] --> B1[FeishuMessageAdapter]
+    A2[External Webhook POST] --> B2[WebhookInboundController<br/>前置限长413 + HMAC验签]
+    B1 --> C[Redis Stream<br/>nevermiss:inbound:stream]
+    B2 --> C
 
-    C --> D[FeishuMessageConsumer<br/>消息消费/过滤]
+    C --> D[InboundMessageConsumer<br/>L1过滤 / 幂等落库]
     D --> E[(MySQL<br/>raw_message)]
-    B --> F[(MySQL<br/>sys_group / sys_user / sys_user_group_relation)]
+    B1 --> F[(MySQL<br/>sys_account / sys_user / sys_group)]
+    B2 --> F
 
-    E --> G[AiTaskDispatchJob<br/>定时分发待处理消息]
-    G --> H[AiHttpClientServiceImpl<br/>异步 HTTP 调用]
+    E --> G[AiTaskDispatchJob<br/>受控批次调度]
+    G --> H[AiHttpClientServiceImpl<br/>X-Service-Token 双向鉴权]
     H --> I[Python AI Service<br/>127.0.0.1:8000]
     I --> H
-    H --> J[(MySQL<br/>extracted_item)]
+    H --> J[(MySQL<br/>extracted_item / ai_batch)]
 
-    K[InsightController] --> L[GroupServiceImpl]
+    K[Mobile / Admin APIs] --> L[GroupServiceImpl / AuthController]
     L --> F
     L --> E
     L --> J
 
-    M[WebSocketConfig / GroupController<br/>实时群聊演示模块] --> N[STOMP WebSocket Client]
-
-    O[SecurityConfig / CorsConfig] -.全局配置.-> K
-    O -.全局配置.-> M
+    O[SecurityConfig / ServiceTokenFilter / AuthLoginRateLimiter] -.安全基线.-> K
     P[AiThreadPoolConfig] -.异步线程池.-> H
-    Q[StreamGroupInit / FeishuMessageTaskRunner] -.应用启动初始化.-> B
-    Q -.应用启动初始化.-> D
 ```
 
 ## 主业务时序图
@@ -166,18 +164,20 @@ sequenceDiagram
 ### 7. 辅助模块
 
 - `AiThreadPoolConfig`：AI 异步线程池
-- `SecurityConfig`：接口安全配置
-- `CorsConfig`：跨域配置
-- `WebSocketConfig`、`GroupController`：WebSocket 演示模块
-- `StreamGroupInit`、`FeishuMessageTaskRunner`：应用启动初始化
+- `SecurityConfig` / `ServiceTokenFilter` / `AuthLoginRateLimiter`：JWT 鉴权、服务间令牌（`/internal/**` 与 `/api/admin/**`）与登录双维度限流
+- `CorsConfig`：精确 Origin 白名单配置（禁止 `*`）
+- `StreamGroupInit`、`FeishuMessageTaskRunner`、`DevDemoSeedRunner`：启动初始化与可选开发演示种子注入
 
 ## 数据表概览
 
-- `sys_user`：用户信息
-- `sys_group`：群组信息
-- `sys_user_group_relation`：用户与群组关系
-- `raw_message`：原始消息流水
-- `extracted_item`：AI 提取后的结构化结果
+核心表共 17 张（Flyway `V1` 基线 16 张 + `V2` 新增 `inbound_webhook_source`，`V3` 扩宽密文列至 `varchar(512)`，`V4` 为 `sys_account` 新增 `password_hash`）：
+
+- `sys_account` / `sys_user` / `sys_group` / `sys_user_group_relation`：主账号（含 BCrypt 密码哈希）、多平台身份、群组与监控关系
+- `inbound_webhook_source`：通用 Webhook 来源与 AES-256-GCM 静态加密签名密钥
+- `raw_message`：原始消息流水（`processed = 2` 用于洞察统计「已分析消息」）
+- `ai_batch` / `ai_batch_message` / `ai_batch_operation`：AI 受控批次账本与死信恢复
+- `extracted_item` / `user_ai_daily_summary`：AI 结构化提炼结果与每日简报
+- `sys_file` / `generated_document` / `assistant_conversation` / `assistant_message`：文件资产、助理生成文档与会话记录
 
 ## 数据库迁移（Flyway）
 
@@ -316,20 +316,22 @@ cp src/main/resources/application.example.yml src/main/resources/application.yml
 # 生产部署（关闭 Swagger，显式注入生产 CORS 白名单与敏感凭据）
 SPRING_PROFILES_ACTIVE=prod \
 NEVERMISS_CORS_ALLOWED_ORIGINS="https://app.example.com" \
-java -jar target/nevermiss-admin-0.0.1-SNAPSHOT.jar
+java -jar target/nevermiss-admin-0.1.0.jar
 ```
 
-## 当前状态说明
+## 当前状态与边界说明（v0.1.0）
 
-项目核心业务链路已经成型并具备基础工程保障：
+项目已围绕**开源自托管（个人 / 小团队受控私有部署）**完成核心链路与安全基线收敛：
 
-- JWT 鉴权体系与 `/internal/**` 服务间共享令牌（`nevermiss.service.token`）已接入，`application.example.yml` 采用空默认值 + 环境变量注入，不含明文凭据
-- 后端已建立 44+ 个自动化单元测试，覆盖飞书事件解析、鉴权链路、多平台账号迁移、AI 批处理调度与文档结构提取/转换回归
-- 本地联调示例全部基于 `127.0.0.1` 与合成测试账号 `13800138000`，移动端图标及文档测试夹具均为可自由再分发的占位/合成资源
+- **容器与迁移就绪**：仓库根目录已提供 `docker-compose.yml` 一键编排与 Flyway `V1`–`V4` 增量迁移（支持空库新建与存量库 `baseline-on-migrate` 无损升级）；
+- **安全基线完备**：默认 BCrypt 密码登录（免密开关默认关闭）+ 统一 HTTP 401 防枚举 + IP/手机号 HTTP 429 限流、Webhook 密钥 AES-256-GCM 静态加密落库 + 前置流式 413 拒收、`/api/admin/**` 与 `/internal/**` 双向 `X-Service-Token` 鉴权、MyBatis SQL 明文日志默认关闭、历史无鉴权路由关闭；
+- **自动化测试覆盖**：后端已建立 **326+ 条**自动化单元测试与 MockMvc 安全回归测试，涵盖多源入站、Webhook 加固、登录限流、IDOR 防护、Flyway 迁移守门、AI 批处理与文档生成链路。
 
-同时，项目仍未完成面向公网生产环境的全面治理，后续仍需补齐：
+同时，以下能力按 `v0.1.0` 定位明确划为非目标或延后至 V1.1：
 
-- 容器化编排（Docker Compose / K8s）与一键部署流水线
+- 不包含公网多用户自助注册 / 短信验证码 / 找回密码体系；
+- 通用 Webhook 附件自动下载链路尚未开放（当前仅支持 `text` 消息）；
+- 高并发性能优化（列表 N+1 批量聚合查询、Redis Stream PEL 巡检回收、AI 客户端连接池复用等）规划在 V1.1 推进。
 - 生产级可观测性（结构化审计日志、指标监控与告警）
 - 接口限流、熔断降级与高并发压测验证
 - 部分早期演示代码（如 WebSocket 演示端点）的清理与收敛

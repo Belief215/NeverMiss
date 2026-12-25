@@ -173,17 +173,17 @@ NeverMiss 的核心价值是把嘈杂的群聊提炼成清晰的待办、文件�
 
 ---
 
-## 8. M4-1 首页样板真机前后对比（RMX5060）
+## 8. 界面视觉校样（纯合成数据，v0.1.0）
 
-以下对比图在同一台真机（`RMX5060`，1264×2780）与同一后端数据状态下实拍（左：`main@d87e8c5` 改造前；右：`feat/m4-design-system` 改造后；预览图独立存放于 `mobile/design-system-preview/`，未配置在 `pubspec.yaml` 的 `assets:` 中，不增加安装包体积）：
+为避免开源仓库携带个人测试设备的真实账号、群名或系统状态栏信息，设计系统预览图统一采用基于纯合成数据渲染的 `v0.1.0` 画面（独立存放于仓库根目录 [`assets/screenshots/`](../assets/screenshots)，未配置在 `pubspec.yaml` 的 `assets:` 中，不增加安装包体积）：
 
-### 首屏（页头 · Today 信号卡 · AI 每日总结 · 今日关键任务 · 月历切换）
+### 核心工作台（每日简报 · AI 智能洞察 · 已连接群组）
 
-![M4-1 首页首屏真机前后对比](./design-system-preview/home_before_after_top.png)
+![NeverMiss 核心工作台纯合成演示](../assets/screenshots/workbench-overview.png)
 
-### 滚动区（工作日程表月历 · 今日收集的文件 · AI 智能驱动说明卡 · 底部导航栏）
+### 助理检索 · 历史回溯 · 自托管密码登录
 
-![M4-1 首页滚动区真机前后对比](./design-system-preview/home_before_after_bottom.png)
+![NeverMiss 助理、历史与登录纯合成演示](../assets/screenshots/assistant-history-login.png)
 
 ---
 
@@ -223,49 +223,9 @@ NeverMiss 的核心价值是把嘈杂的群聊提炼成清晰的待办、文件�
 
 ---
 
-## 11. M4-2a 核心页、手势与窗口实机验收序列（RMX5060）
-
-### AI 洞察改造前后对比
-
-![M4-2a AI 洞察真机前后对比](./design-system-preview/m4_2a_insights_before_after.png)
-
-### 手势与底部抽屉体系（时间线吸附抽屉 · 洞察左滑操作 · 场景还原 78% · 紧凑工具抽屉）
-
-![M4-2a 手势与抽屉序列](./design-system-preview/m4_2a_gestures_and_sheets.png)
-
-### 专属助理与窗口/键盘避让序列（会话分组卡 · 长按菜单 · 重命名弹窗 · 全屏聊天与键盘避让）
-
-![M4-2a 专属助理与窗口序列](./design-system-preview/m4_2a_assistant_and_windows.png)
-
----
-
-## 12. M4-2b 其余页面、登录页与全局精简验收序列（RMX5060 & Android）
-
-### 历史记录 & 已连接群组改造前后对比
-
-![M4-2b 历史与群组真机前后对比](./design-system-preview/m4_2b_history_groups_before_after.png)
-
-### 设置页改造前后对比、底部轻脚注与登录页
-
-![M4-2b 设置与登录页实机对比](./design-system-preview/m4_2b_settings_login_before_after.png)
-
-### 全站统一窗口与弹窗（记录详情两段吸附 · 数据使用说明紧凑抽屉 · 退出账号居中弹窗）
-
-![M4-2b 全站统一窗口与弹窗](./design-system-preview/m4_2b_windows_unified.png)
-
-### 交互去重与底部精简（AI 洞察单行操作条 · 场景还原头部兜底「标记处理」 · 移除冗余底部说明卡）
-
-![M4-2b 交互去重与底部精简](./design-system-preview/m4_2b_polish_cleanup.png)
-
----
-
-## 13. M4-2c 正式应用图标与真机桌面验收（RMX5060）
+## 11. 正式应用图标校样（M4-2c）
 
 - **设计规范**：NeverMiss 品牌钴蓝对角渐变底（`#3B82F6` → `#2563EB` → `#1A3594`）+ 白色立体折带 `N` + 右上角 4 点 AI 信号星芒（`✦`），全部图形收束于 Android `66dp` 自适应安全圈内；同步提供 Android API 26+ 三层自适应矢量（`background` / `foreground` / `monochrome`）、Android 12+ 钴蓝启动过渡、5 档传统方/圆位图及 iOS 全 15 尺寸不透明 RGB 图标（无 Alpha 通道），矢量母版见 [`nevermiss_app_icon_master.svg`](./design-system-preview/nevermiss_app_icon_master.svg)。
-
-### 改造前后对比与 RMX5060 真机桌面 / 系统应用详情
-
-![M4-2c 正式图标真机桌面验收](./design-system-preview/m4_2c_rmx5060_real_device.png)
 
 ### 多蒙版、Android 13+ 单色主题与微尺寸（72–20px）校样
 
