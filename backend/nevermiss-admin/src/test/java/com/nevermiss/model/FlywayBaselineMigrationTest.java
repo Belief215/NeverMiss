@@ -17,32 +17,50 @@ import com.nevermiss.model.entity.SysGroup;
 import com.nevermiss.model.entity.SysUser;
 import com.nevermiss.model.entity.SysUserGroupRelation;
 import com.nevermiss.model.entity.UserAiDailySummary;
+import com.nevermiss.runner.DevDemoSeedRunner;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
+import javax.sql.DataSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
- * 守门 Flyway V1 基线脚本、配置基线与本地种子隔离约定。
+ * 守门 Flyway V1 基线脚本、配置基线与 dev-seed 独立出 Flyway 历史的约定。
  */
 class FlywayBaselineMigrationTest {
 
+    private static final Path MIGRATION_DIR =
+            Path.of("src/main/resources/db/migration");
     private static final Path V1_MIGRATION =
-            Path.of("src/main/resources/db/migration/V1__baseline_schema.sql");
+            MIGRATION_DIR.resolve("V1__baseline_schema.sql");
+    private static final Path DEV_SEED_DIR =
+            Path.of("src/main/resources/db/dev-seed");
     private static final Path DEV_SEED =
-            Path.of("src/main/resources/db/dev-seed/R__dev_seed_demo_account.sql");
+            DEV_SEED_DIR.resolve("demo-account.sql");
     private static final Path EXAMPLE_CONFIG =
             Path.of("src/main/resources/application.example.yml");
+    private static final Path COMPOSE_FILE =
+            Path.of("../../docker-compose.yml");
 
     private static final List<Class<?>> ENTITIES = List.of(
             SysAccount.class,
@@ -70,7 +88,7 @@ class FlywayBaselineMigrationTest {
     }
 
     @Test
-    void v1BaselineCoversAllSixteenEntitiesAndHasNoDestructiveOrHardcodedStatements() throws IOException {
+    void v1BaselineCoversAllSixteenEntitiesWithConsistentCollationAndNoDestructiveStatements() throws IOException {
         String sql = Files.readString(V1_MIGRATION);
         String executableSql = sql.replaceAll("(?m)^\\s*--.*$", "");
         String upper = executableSql.toUpperCase();
@@ -84,13 +102,20 @@ class FlywayBaselineMigrationTest {
                 "V1 基线脚本不得残留尾部补丁 ALTER TABLE");
         assertFalse(upper.contains("INSERT "), "V1 基线脚本不得混入种子 INSERT");
 
-        // 2. 16 张实体表全部存在于 V1，且总数精确为 16
+        // 2. 16 张实体表全部存在于 V1，总数精确为 16，且统一使用 utf8mb4_unicode_ci
         Matcher matcher = Pattern.compile("(?m)^CREATE TABLE `(\\w+)`").matcher(sql);
         int createCount = 0;
         while (matcher.find()) {
             createCount++;
         }
         assertEquals(16, createCount, "V1 基线脚本应精确包含 16 张业务表");
+
+        Matcher collationMatcher = Pattern.compile("DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci").matcher(executableSql);
+        int collationCount = 0;
+        while (collationMatcher.find()) {
+            collationCount++;
+        }
+        assertEquals(16, collationCount, "V1 全部 16 张表应显式对齐 utf8mb4_unicode_ci");
 
         for (Class<?> entity : ENTITIES) {
             TableName ann = entity.getAnnotation(TableName.class);
@@ -108,7 +133,21 @@ class FlywayBaselineMigrationTest {
     }
 
     @Test
-    void devSeedIsIdempotentAndDoesNotHardcodeDatabaseName() throws IOException {
+    void devSeedIsIsolatedOutsideFlywayHistoryAndIdempotent() throws IOException {
+        // 禁止在 db/migration 或 db/dev-seed 放置 R__ repeatable 演示种子，避免切回默认配置时触发 Flyway missing repeatable 失败
+        try (Stream<Path> migrationFiles = Files.list(MIGRATION_DIR)) {
+            assertFalse(
+                    migrationFiles.anyMatch(p -> p.getFileName().toString().startsWith("R__")),
+                    "db/migration 不得包含 R__ 演示种子脚本"
+            );
+        }
+        try (Stream<Path> seedFiles = Files.list(DEV_SEED_DIR)) {
+            assertFalse(
+                    seedFiles.anyMatch(p -> p.getFileName().toString().startsWith("R__")),
+                    "db/dev-seed 不得使用 Flyway R__ 命名，须由 DevDemoSeedRunner 独立执行"
+            );
+        }
+
         String seedSql = Files.readString(DEV_SEED);
         assertTrue(seedSql.contains("INSERT IGNORE INTO `sys_account`"));
         assertTrue(seedSql.contains("INSERT IGNORE INTO `sys_user`"));
@@ -117,7 +156,35 @@ class FlywayBaselineMigrationTest {
     }
 
     @Test
-    void defaultConfigProtectsExistingDatabasesAndExcludesDevSeed() throws IOException {
+    void devDemoSeedRunnerIsOptInAndExecutesIdempotentSeedSql() throws Exception {
+        ConditionalOnProperty condition = DevDemoSeedRunner.class.getAnnotation(ConditionalOnProperty.class);
+        assertNotNull(condition, "DevDemoSeedRunner 必须由 @ConditionalOnProperty 门控");
+        assertEquals("nevermiss.dev-seed", condition.prefix());
+        assertArrayEquals(new String[]{"enabled"}, condition.name());
+        assertEquals("true", condition.havingValue());
+
+        List<String> executedSql = new ArrayList<>();
+        DataSource dataSource = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        Statement statement = mock(Statement.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.createStatement()).thenReturn(statement);
+        when(statement.getUpdateCount()).thenReturn(-1);
+        when(statement.execute(anyString())).thenAnswer(invocation -> {
+            executedSql.add(invocation.getArgument(0, String.class));
+            return false;
+        });
+
+        DevDemoSeedRunner runner = new DevDemoSeedRunner(dataSource, DevDemoSeedRunner.DEFAULT_SEED_LOCATION);
+        runner.run(new DefaultApplicationArguments());
+
+        assertEquals(2, executedSql.size(), "demo-account.sql 应执行 sys_account 与 sys_user 两条 INSERT IGNORE");
+        assertTrue(executedSql.get(0).contains("INSERT IGNORE INTO `sys_account`"));
+        assertTrue(executedSql.get(1).contains("INSERT IGNORE INTO `sys_user`"));
+    }
+
+    @Test
+    void configAndComposeKeepFlywayLocationsPureAndGateDevSeedSeparately() throws IOException {
         String config = Files.readString(EXAMPLE_CONFIG);
         String[] docs = config.split("(?m)^---\\s*$");
         assertTrue(docs.length >= 2, "application.example.yml 应包含默认段与 dev|local profile 段");
@@ -126,14 +193,26 @@ class FlywayBaselineMigrationTest {
         assertTrue(defaultDoc.contains("enabled: ${NEVERMISS_FLYWAY_ENABLED:true}"));
         assertTrue(defaultDoc.contains("locations: ${NEVERMISS_FLYWAY_LOCATIONS:classpath:db/migration}"));
         assertFalse(defaultDoc.contains("classpath:db/dev-seed"),
-                "默认/生产配置不得加载 dev-seed");
+                "默认/生产配置不得把 dev-seed 放进 Flyway locations");
         assertTrue(defaultDoc.contains("baseline-on-migrate: ${NEVERMISS_FLYWAY_BASELINE_ON_MIGRATE:true}"));
         assertTrue(defaultDoc.contains("baseline-version: 1"));
         assertTrue(defaultDoc.contains("validate-on-migrate: true"));
         assertTrue(defaultDoc.contains("out-of-order: false"));
+        assertTrue(defaultDoc.contains("enabled: ${NEVERMISS_DEV_SEED_ENABLED:false}"),
+                "默认/生产配置必须关闭 dev-seed");
 
         String devDoc = docs[1];
-        assertTrue(devDoc.contains("classpath:db/migration,classpath:db/dev-seed"),
-                "dev/local profile 应显式挂载 dev-seed");
+        assertFalse(devDoc.contains("classpath:db/dev-seed"),
+                "dev/local profile 不得通过 Flyway locations 加载 dev-seed，避免切回默认 profile 触发 missing repeatable");
+        assertTrue(devDoc.contains("enabled: ${NEVERMISS_DEV_SEED_ENABLED:true}"),
+                "dev/local profile 应通过独立开关开启 dev-seed");
+
+        if (Files.exists(COMPOSE_FILE)) {
+            String compose = Files.readString(COMPOSE_FILE);
+            assertFalse(compose.contains("classpath:db/dev-seed"),
+                    "docker-compose.yml 不得把 dev-seed 混入 NEVERMISS_FLYWAY_LOCATIONS");
+            assertTrue(compose.contains("NEVERMISS_FLYWAY_LOCATIONS: ${NEVERMISS_FLYWAY_LOCATIONS:-classpath:db/migration}"));
+            assertTrue(compose.contains("NEVERMISS_DEV_SEED_ENABLED: ${NEVERMISS_DEV_SEED_ENABLED:-true}"));
+        }
     }
 }

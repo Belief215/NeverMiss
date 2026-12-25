@@ -49,6 +49,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.flyway.enabled=false",
+        "nevermiss.dev-seed.enabled=false",
         "spring.data.redis.host=127.0.0.1",
         "spring.data.redis.port=6379",
         "spring.data.redis.database=0",

@@ -1,11 +1,12 @@
 -- ============================================================================
--- R__dev_seed_demo_account.sql
+-- demo-account.sql
 -- NeverMiss 本地开发与集成测试合成演示账号（幂等，不含任何真实个人信息）
 --
 -- 说明：
---   仅在 dev / local profile 或显式配置 NEVERMISS_FLYWAY_LOCATIONS 包含
---   classpath:db/dev-seed（如本地 Docker Compose 快速启动）时执行。
---   默认/生产配置仅加载 classpath:db/migration，绝不向生产库注入测试账号。
+--   由 DevDemoSeedRunner 在 Flyway 迁移完成后独立执行（不进入 flyway_schema_history），
+--   仅当 nevermiss.dev-seed.enabled=true（dev/local profile 或本地 Compose 默认开启）时生效。
+--   默认/生产配置为 false，绝不向生产库注入测试账号；随时关闭开关仅阻止后续注入，
+--   不影响 Flyway validate，已写入库中的演示账号如需移除请手动执行 DELETE。
 -- ============================================================================
 
 INSERT IGNORE INTO `sys_account` (

@@ -20,7 +20,8 @@ spring:
     # 本机 MySQL 密码。留空则需通过环境变量提供。
     password: ${NEVERMISS_DB_PASSWORD:}
   # Flyway 数据库增量迁移配置：
-  #   - 默认仅执行 classpath:db/migration（纯结构脚本，不含本地演示种子账号）；
+  #   - Flyway 仅管理纯结构迁移（classpath:db/migration），不混入开发演示种子，
+  #     保证 flyway_schema_history 干净且切换 profile/关闭演示种子绝不触发校验失败；
   #   - baseline-on-migrate=true + baseline-version=1：存量已建库（无 flyway_schema_history）
   #     首次启动自动打基线版本 1 并跳过 V1，保护存量数据不被覆盖，后续仅增量执行 V2+。
   flyway:
@@ -113,6 +114,10 @@ nevermiss:
     #   - 出站调用 Python AI 服务（/api/**）时由后端 HTTP/SSE 客户端自动携带。
     # 须与 AI 服务的 SERVICE_INTERNAL_TOKEN 保持一致；Fail-closed：未设置时双端均拒绝调用。
     token: ${NEVERMISS_SERVICE_TOKEN:}
+  dev-seed:
+    # 本地开发合成演示账号（13800138000）幂等注入开关（由 DevDemoSeedRunner 在 Flyway 后独立执行，不进 flyway_schema_history）。
+    # 默认/生产为 false；关闭仅阻止后续注入，已注入的演示账号需按文档手动 DELETE 清理。
+    enabled: ${NEVERMISS_DEV_SEED_ENABLED:false}
   migration:
     multi-platform-account:
       enabled: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_ENABLED:false}
@@ -127,12 +132,14 @@ spring:
   config:
     activate:
       on-profile: dev | local
-  flyway:
-    # 本地开发 profile 额外加载幂等合成演示账号（13800138000）；生产/默认 profile 不加载。
-    locations: ${NEVERMISS_FLYWAY_LOCATIONS:classpath:db/migration,classpath:db/dev-seed}
 
 springdoc:
   api-docs:
     enabled: ${NEVERMISS_OPENAPI_ENABLED:true}
   swagger-ui:
     enabled: ${NEVERMISS_OPENAPI_ENABLED:true}
+
+nevermiss:
+  dev-seed:
+    # 本地开发 profile 默认开启幂等合成演示账号（13800138000）注入，独立于 Flyway 迁移历史。
+    enabled: ${NEVERMISS_DEV_SEED_ENABLED:true}

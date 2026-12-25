@@ -8,9 +8,10 @@
 --   1. 移除硬编码 CREATE DATABASE / USE，完全遵循数据源 JDBC URL（兼容自定义 MYSQL_DATABASE）；
 --   2. 移除全部 DROP TABLE IF EXISTS（消除误清库风险及历史漏删 generated_document / 重复删 sys_file 缺陷）；
 --   3. 将原 init.sql 末尾对 sys_file.created_at / updated_at 的 ALTER NOT NULL 合入建表语句；
---   4. 移除原 init.sql 末尾 5 段历史注释 DDL 与内嵌演示种子账号（本地演示种子见 db/dev-seed 与 seed-demo.sql）。
+--   4. 移除原 init.sql 末尾 5 段历史注释 DDL 与内嵌演示种子账号（本地演示种子由独立 DevDemoSeedRunner 执行，不进 flyway_schema_history）；
+--   5. 全部 16 张表显式对齐 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci（与原 init.sql 库级设置及 Compose 一致）。
 --
--- 存量库平滑接入：
+-- 存量库平滑接入（接入前请先按 backend/nevermiss-admin/README.md 执行只读预检 SQL 核对 collation 与历史 5 处结构演进）：
 --   已通过旧版 init.sql 建表的库在默认 spring.flyway.baseline-on-migrate=true + baseline-version=1 下，
 --   首次启动会自动在 flyway_schema_history 写入基线版本 1 并跳过本脚本，不覆盖任何存量数据。
 -- ============================================================================

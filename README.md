@@ -18,7 +18,7 @@ NeverMiss（智群闪醒）是一个把飞书群聊消息用 AI 提取成任务�
 
 ### 方式一：Docker Compose 一键启动（推荐，3 步跑起）
 
-内置编排 MySQL 8.0、Redis 7、MinIO、Python AI 服务与 Java 后端（移动端 `mobile/` 仍在宿主机使用 Flutter 启动）。后端启动时通过 **Flyway** 自动执行基线建表（`V1__baseline_schema.sql`）并导入本地合成演示账号 `13800138000`；已有旧数据卷会在 `baseline-on-migrate=true` 下自动打基线版本 `1` 并跳过 `V1`，无需清空数据即可平滑升级。
+内置编排 MySQL 8.0、Redis 7、MinIO、Python AI 服务与 Java 后端（移动端 `mobile/` 仍在宿主机使用 Flutter 启动）。后端启动时通过 **Flyway** 自动执行纯结构基线建表（`V1__baseline_schema.sql`），并由独立的本地种子注入开关（`NEVERMISS_DEV_SEED_ENABLED=true`，不进入 `flyway_schema_history`）幂等导入合成演示账号 `13800138000`；已有旧数据卷会在 `baseline-on-migrate=true` 下自动打基线版本 `1` 并跳过 `V1`，无需清空数据即可平滑升级。
 
 ```bash
 # 1. 克隆仓库并进入根目录
@@ -64,9 +64,9 @@ docker compose down -v    # 停止并彻底清除全部本地数据卷（重置�
 
 准备 MySQL 8.0+、Redis 7+ 与 MinIO，只需预先创建空库（如 `CREATE DATABASE IF NOT EXISTS \`never-miss\` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`）：
 
-- **表结构自动迁移**：后端启动时由 **Flyway** 自动执行 `backend/nevermiss-admin/src/main/resources/db/migration/V1__baseline_schema.sql` 及后续增量脚本（`V2+`）。
-- **存量库升级（`baseline-on-migrate`）**：若库已通过历史脚本建好表但尚无 `flyway_schema_history`，默认 `spring.flyway.baseline-on-migrate=true` + `baseline-version=1` 会自动标记基线 `1` 并跳过 `V1`，不破坏任何存量数据。
-- **本地合成演示账号（`13800138000`）**：以 `dev`/`local` profile 启动后端时会自动通过 `db/dev-seed` 幂等注入；生产/默认 profile **不会**注入演示账号。如需手动补齐，可执行：
+- **表结构自动迁移**：后端启动时由 **Flyway** 自动执行 `backend/nevermiss-admin/src/main/resources/db/migration/V1__baseline_schema.sql` 及后续增量脚本（`V2+`）；新建空库请显式指定 `utf8mb4_unicode_ci` 以与 `V1` 及 Compose 对齐。
+- **存量库升级（`baseline-on-migrate`）**：若库已通过历史脚本建好表但尚无 `flyway_schema_history`，请先按 [`backend/nevermiss-admin/README.md`](./backend/nevermiss-admin/README.md) 执行 **baseline 前只读预检 SQL**（确认历史结构齐全且 collation 对齐）；默认 `spring.flyway.baseline-on-migrate=true` + `baseline-version=1` 会自动标记基线 `1` 并跳过 `V1`，不破坏任何存量数据。
+- **本地合成演示账号（`13800138000`）**：由独立组件 `DevDemoSeedRunner` 注入（**不进入 `flyway_schema_history`**），仅在 `dev`/`local` profile 或显式设 `NEVERMISS_DEV_SEED_ENABLED=true`（如本地 Compose）时生效；生产/默认 profile 默认 `false` 不会注入。注意：**关闭 `NEVERMISS_DEV_SEED_ENABLED=false` 仅阻止后续启动继续注入，已注入库中的演示账号需手动执行 `DELETE` 清理**（详见 `backend/nevermiss-admin/README.md`）。如需命令行手动补齐，可执行：
 
 ```bash
 mysql -h 127.0.0.1 -u root -p never-miss < backend/nevermiss-admin/seed-demo.sql

@@ -76,6 +76,8 @@ springdoc:
 nevermiss:
   service:
     token: ""
+  dev-seed:
+    enabled: false
   migration:
     multi-platform-account:
       enabled: false
