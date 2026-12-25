@@ -3,10 +3,10 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'nm_theme.dart';
 import 'nm_tokens.dart';
 
-/// 页面容器。对应 H5 的 `.workspace-page .container`：
-/// 内容列上限 480px 居中，左右内边距 16px，底部避让底栏。
+/// 页面容器。内容列上限 480px 居中，左右内边距 16px，底部避让底栏。
 class NmPage extends StatelessWidget {
   const NmPage({
     super.key,
@@ -17,19 +17,20 @@ class NmPage extends StatelessWidget {
 
   final Widget child;
 
-  /// 垂直居中（登录页使用，对应 `NmPage center`）。
+  /// 垂直居中（登录页使用）。
   final bool center;
   final bool scrollable;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     Widget content = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: NmTokens.pageMaxWidth),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          NmTokens.pagePaddingX,
+          NmSpace.pageX,
           0,
-          NmTokens.pagePaddingX,
+          NmSpace.pageX,
           scrollable ? NmTokens.tabbarSpace : 0,
         ),
         child: child,
@@ -40,12 +41,7 @@ class NmPage extends StatelessWidget {
       content = Center(child: content);
     }
 
-    // Material 祖先由本组件自己提供，**不要求调用方套 Scaffold**。
-    // 原因：`NmField` 内部是 `TextField`，而 Material 组件（TextField /
-    // InkWell / Switch 等）都要求树上有 Material 祖先，否则抛
-    // "No Material widget found"。登录页不经过工作台的 Scaffold，正是
-    // 因此崩在真机上——而模拟器集成测试直接注入登录态、跳过登录页，
-    // 所以没有暴露。把 Material 放在这个共用容器里，所有页面都安全。
+    // Material 祖先由本组件自行提供，不要求调用方套 Scaffold（登录页无 Scaffold）。
     final body = scrollable
         ? SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
@@ -54,16 +50,10 @@ class NmPage extends StatelessWidget {
         : content;
 
     return Material(
-      color: NmTokens.bgPage,
+      color: c.surfaceCanvas,
       child: SafeArea(
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFF8FAFC), NmTokens.bgPage],
-            ),
-          ),
+        child: ColoredBox(
+          color: c.surfaceCanvas,
           child: ScrollConfiguration(
             behavior: const _NmScrollBehavior(),
             child: body,
@@ -86,9 +76,8 @@ class _NmScrollBehavior extends ScrollBehavior {
       child;
 }
 
-/// 统一页头。字号/字重固定为 21px / 700 —— 与 H5 的
-/// `.workspace-page .page-title` 同一来源，**不要在调用处覆盖**，
-/// 否则两端会重新分叉（历史上正是这样漂移成 20/24px 混用）。
+/// 六页统一页头。字号/字重固定为 22px / 700（[NmTextStyles.pageTitle]），
+/// 禁止调用处自行覆写字号，确保六页视觉基线严格一致。
 class NmPageHeader extends StatelessWidget {
   const NmPageHeader({
     super.key,
@@ -96,7 +85,9 @@ class NmPageHeader extends StatelessWidget {
     this.subtitle,
     this.icon,
     this.eyebrow,
+    this.trailing,
     this.actions,
+    this.padding = const EdgeInsets.only(top: NmSpace.sm, bottom: NmSpace.md),
   });
 
   final String title;
@@ -104,59 +95,69 @@ class NmPageHeader extends StatelessWidget {
   final Widget? icon;
   final String? eyebrow;
 
-  /// 标题行右侧的操作位（例如“开启新对话”）。
+  /// 标题区右侧单个辅助组件（例如紧凑日期徽章或操作钮）。
+  final Widget? trailing;
+
+  /// 标题行右侧多个操作位（例如“开启新对话”）。
   final List<Widget>? actions;
+
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     return Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: padding,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (eyebrow != null) ...[
-            Text(
-              eyebrow!,
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: NmTokens.textMuted,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 4),
-          ],
-          Row(
-            children: [
-              if (icon != null) ...[
-                icon!,
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: NmTokens.headerTitleSize,
-                    fontWeight: NmTokens.headerTitleWeight,
-                    color: NmTokens.textPrimary,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (eyebrow != null) ...[
+                  Text(
+                    eyebrow!,
+                    style: NmTextStyles.micro.copyWith(color: c.inkMuted),
                   ),
+                  const SizedBox(height: NmSpace.xxs),
+                ],
+                Row(
+                  children: [
+                    if (icon != null) ...[
+                      icon!,
+                      const SizedBox(width: NmSpace.xs),
+                    ],
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: NmTextStyles.pageTitle.copyWith(
+                          color: c.inkPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              ...?actions,
-            ],
-          ),
-          if (subtitle case final subtitleText?) ...[
-            const SizedBox(height: 4),
-            Padding(
-              padding: EdgeInsets.only(left: icon != null ? 32 : 0),
-              child: Text(
-                subtitleText,
-                style: const TextStyle(
-                  fontSize: NmTokens.headerSubtitleSize,
-                  color: NmTokens.textMuted,
-                ),
-              ),
+                if (subtitle case final subtitleText?) ...[
+                  const SizedBox(height: NmSpace.xxs),
+                  Text(
+                    subtitleText,
+                    style: NmTextStyles.caption.copyWith(
+                      fontSize: NmTokens.headerSubtitleSize,
+                      color: c.inkMuted,
+                    ),
+                  ),
+                ],
+              ],
             ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: NmSpace.sm),
+            trailing!,
+          ],
+          if (actions != null && actions!.isNotEmpty) ...[
+            const SizedBox(width: NmSpace.xs),
+            ...actions!,
           ],
         ],
       ),
@@ -164,39 +165,38 @@ class NmPageHeader extends StatelessWidget {
   }
 }
 
-/// 页面区块标题。用图标、标题和辅助信息建立层级，避免每个页面重复造一套。
+/// 统一页面区块标题。
 class NmSectionHeader extends StatelessWidget {
   const NmSectionHeader({
     super.key,
     required this.title,
     this.icon,
     this.trailing,
-    this.accent = NmTokens.textPrimary,
+    this.accent,
+    this.padding = const EdgeInsets.only(bottom: NmSpace.sm),
   });
 
   final String title;
   final IconData? icon;
   final Widget? trailing;
-  final Color accent;
+  final Color? accent;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 8),
+      padding: padding,
       child: Row(
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 18, color: accent),
-            const SizedBox(width: 8),
+            Icon(icon, size: 17, color: accent ?? c.inkSecondary),
+            const SizedBox(width: NmSpace.xs),
           ],
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: NmTokens.textPrimary,
-              ),
+              style: NmTextStyles.sectionTitle.copyWith(color: c.inkPrimary),
             ),
           ),
           ?trailing,
@@ -223,6 +223,7 @@ class NmFilterOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(NmTokens.radiusXs),
@@ -242,10 +243,9 @@ class NmFilterOption extends StatelessWidget {
         alignment: Alignment.center,
         child: Text(
           label,
-          style: TextStyle(
-            fontSize: 12,
+          style: NmTextStyles.label.copyWith(
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? color : NmTokens.textMuted,
+            color: selected ? color : c.inkMuted,
           ),
         ),
       ),
