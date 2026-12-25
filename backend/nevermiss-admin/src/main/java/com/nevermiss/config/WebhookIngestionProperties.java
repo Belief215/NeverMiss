@@ -26,4 +26,10 @@ public class WebhookIngestionProperties {
 
     /** 单次 Webhook 请求体最大字节数，默认 256 KB。 */
     private int maxPayloadBytes = 262144;
+
+    /**
+     * Webhook 签名密钥静态加密主密钥（至少 32 字符，由环境变量 {@code NEVERMISS_WEBHOOK_SECRET_ENCRYPTION_KEY} 注入）。
+     * Fail-closed：未配置或长度不足时拒绝创建/轮换/解密加密密钥，绝不静默回退明文落库。
+     */
+    private String secretEncryptionKey = "";
 }

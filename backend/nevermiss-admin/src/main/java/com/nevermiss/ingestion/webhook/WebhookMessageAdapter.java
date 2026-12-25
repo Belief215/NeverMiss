@@ -13,11 +13,15 @@ import java.util.Set;
 
 /**
  * 通用入站 Webhook 消息适配器：将标准 Webhook JSON 载荷规范化为 {@link NormalizedInboundMessage}。
+ *
+ * <p>能力边界说明：通用 Webhook 入站当前仅支持 {@code text} 文本消息；
+ * 外部附件二进制下载链路（需独立 SSRF 防护与签名上传通道）当前明确未成立/未开放，
+ * 传入 {@code image}/{@code file}/{@code folder} 等类型将显式返回 400 拒绝，避免产生永不同步的孤立文件记录。
  */
 @Component
 public class WebhookMessageAdapter implements InboundMessageAdapter<WebhookMessageAdapter.WebhookEventContext> {
 
-    private static final Set<String> SUPPORTED_TYPES = Set.of("text", "image", "file", "folder");
+    private static final Set<String> SUPPORTED_TYPES = Set.of("text");
 
     public record WebhookEventContext(
             InboundWebhookSource source,
@@ -44,7 +48,9 @@ public class WebhookMessageAdapter implements InboundMessageAdapter<WebhookMessa
                 ? "text"
                 : payload.getMessageType().trim().toLowerCase(Locale.ROOT);
         if (!SUPPORTED_TYPES.contains(messageType)) {
-            throw new IllegalArgumentException("Unsupported messageType: " + messageType);
+            throw new IllegalArgumentException(
+                    "Webhook 当前仅支持 text 文本消息，附件自动下载链路尚未开放（unsupported messageType: " + messageType + "）"
+            );
         }
 
         String text = payload.getText() == null ? null : payload.getText().trim();

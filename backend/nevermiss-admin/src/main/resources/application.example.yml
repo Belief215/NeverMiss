@@ -126,12 +126,14 @@ nevermiss:
     consumer-group: ${NEVERMISS_INGESTION_CONSUMER_GROUP:nevermiss_inbound_workers}
     consumer-name: ${NEVERMISS_INGESTION_CONSUMER_NAME:worker_1}
   webhook:
-    # 通用入站 Webhook 地基配置（POST /webhooks/inbound/{sourceKey}，Fail-closed HMAC-SHA256 验签）
+    # 通用入站 Webhook 地基配置（POST /webhooks/inbound/{sourceKey}，前置流式限长 + Fail-closed HMAC-SHA256 验签）
     enabled: ${NEVERMISS_WEBHOOK_ENABLED:true}
     timestamp-tolerance-seconds: ${NEVERMISS_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS:300}
     default-rotation-grace-minutes: ${NEVERMISS_WEBHOOK_DEFAULT_ROTATION_GRACE_MINUTES:60}
     max-rotation-grace-minutes: ${NEVERMISS_WEBHOOK_MAX_ROTATION_GRACE_MINUTES:10080}
     max-payload-bytes: ${NEVERMISS_WEBHOOK_MAX_PAYLOAD_BYTES:262144}
+    # Webhook 签名密钥静态加密主密钥（AES-256-GCM，至少 32 字符；生产环境务必通过环境变量注入，留空时拒绝写入/解密密钥）
+    secret-encryption-key: ${NEVERMISS_WEBHOOK_SECRET_ENCRYPTION_KEY:}
   migration:
     multi-platform-account:
       enabled: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_ENABLED:false}

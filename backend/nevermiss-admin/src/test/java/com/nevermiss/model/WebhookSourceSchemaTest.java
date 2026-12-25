@@ -21,6 +21,8 @@ class WebhookSourceSchemaTest {
 
     private static final Path V2_MIGRATION =
             Path.of("src/main/resources/db/migration/V2__webhook_source_foundation.sql");
+    private static final Path V3_MIGRATION =
+            Path.of("src/main/resources/db/migration/V3__webhook_secret_ciphertext_columns.sql");
 
     @Test
     void v2MigrationDefinesInboundWebhookSourceSafelyWithMatchingCollation() throws Exception {
@@ -40,6 +42,20 @@ class WebhookSourceSchemaTest {
         assertTrue(sql.contains("`previous_secret_expires_at`"));
         assertTrue(sql.contains("DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"));
 
+        assertFalse(upper.contains("DROP TABLE"));
+        assertFalse(upper.contains("CREATE DATABASE"));
+        assertFalse(upper.contains("USE `"));
+    }
+
+    @Test
+    void v3MigrationWidensSecretColumnsForAesGcmCiphertextSafely() throws Exception {
+        assertTrue(Files.exists(V3_MIGRATION), "Missing Flyway V3 migration script");
+        String sql = Files.readString(V3_MIGRATION, StandardCharsets.UTF_8);
+        String upper = sql.toUpperCase(Locale.ROOT);
+
+        assertTrue(sql.contains("ALTER TABLE `inbound_webhook_source`"));
+        assertTrue(sql.contains("`active_secret` varchar(512)"));
+        assertTrue(sql.contains("`previous_secret` varchar(512)"));
         assertFalse(upper.contains("DROP TABLE"));
         assertFalse(upper.contains("CREATE DATABASE"));
         assertFalse(upper.contains("USE `"));

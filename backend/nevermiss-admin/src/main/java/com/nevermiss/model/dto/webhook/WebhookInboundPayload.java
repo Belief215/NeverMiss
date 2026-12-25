@@ -11,9 +11,9 @@ import lombok.Data;
 public class WebhookInboundPayload {
     /** 必填：外部系统唯一消息 ID（用于幂等去重）。 */
     private String messageId;
-    /** 文本消息内容（messageType=text 时必填）。 */
+    /** 文本消息内容（必填）。 */
     private String text;
-    /** 可选：消息类型（text/image/file/folder，默认 text）。 */
+    /** 可选：消息类型（当前仅支持 text；附件下载链路尚未成立，传入 image/file/folder 将返回 400）。 */
     private String messageType;
     /** 可选：发送者外部标识（默认 webhook_bot）。 */
     private String senderId;

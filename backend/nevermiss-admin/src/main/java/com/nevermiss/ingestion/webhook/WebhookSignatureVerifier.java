@@ -49,7 +49,32 @@ public class WebhookSignatureVerifier {
             Instant now,
             long toleranceSeconds
     ) {
-        if (source == null || source.getActiveSecret() == null || source.getActiveSecret().isBlank()) {
+        if (source == null) {
+            return VerificationResult.fail("Webhook source secret is missing");
+        }
+        return verifySecrets(
+                source.getActiveSecret(),
+                source.getPreviousSecret(),
+                source.getPreviousSecretExpiresAt(),
+                timestampHeader,
+                signatureHeader,
+                rawBody,
+                now,
+                toleranceSeconds
+        );
+    }
+
+    public VerificationResult verifySecrets(
+            String activeSecret,
+            String previousSecret,
+            LocalDateTime previousSecretExpiresAt,
+            String timestampHeader,
+            String signatureHeader,
+            byte[] rawBody,
+            Instant now,
+            long toleranceSeconds
+    ) {
+        if (activeSecret == null || activeSecret.isBlank()) {
             return VerificationResult.fail("Webhook source secret is missing");
         }
         if (timestampHeader == null || timestampHeader.isBlank()) {
@@ -82,18 +107,18 @@ public class WebhookSignatureVerifier {
         byte[] providedBytes = providedHex.getBytes(StandardCharsets.UTF_8);
 
         byte[] safeBody = rawBody == null ? new byte[0] : rawBody;
-        String activeDigest = computeHmacHex(source.getActiveSecret(), timestampHeader.trim(), safeBody);
+        String activeDigest = computeHmacHex(activeSecret, timestampHeader.trim(), safeBody);
         if (MessageDigest.isEqual(providedBytes, activeDigest.getBytes(StandardCharsets.UTF_8))) {
             return VerificationResult.ok("active");
         }
 
         // 宽限期双密钥平滑轮换：仅当 previousSecret 存在且未超过过期时间时放行
         LocalDateTime nowLocal = LocalDateTime.ofInstant(now, ZoneId.systemDefault());
-        if (source.getPreviousSecret() != null
-                && !source.getPreviousSecret().isBlank()
-                && source.getPreviousSecretExpiresAt() != null
-                && nowLocal.isBefore(source.getPreviousSecretExpiresAt())) {
-            String previousDigest = computeHmacHex(source.getPreviousSecret(), timestampHeader.trim(), safeBody);
+        if (previousSecret != null
+                && !previousSecret.isBlank()
+                && previousSecretExpiresAt != null
+                && nowLocal.isBefore(previousSecretExpiresAt)) {
+            String previousDigest = computeHmacHex(previousSecret, timestampHeader.trim(), safeBody);
             if (MessageDigest.isEqual(providedBytes, previousDigest.getBytes(StandardCharsets.UTF_8))) {
                 return VerificationResult.ok("previous");
             }

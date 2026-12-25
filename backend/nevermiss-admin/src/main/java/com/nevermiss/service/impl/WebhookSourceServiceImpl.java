@@ -9,6 +9,7 @@ import com.nevermiss.config.WebhookIngestionProperties;
 import com.nevermiss.ingestion.InboundMessageGateway;
 import com.nevermiss.ingestion.NormalizedInboundMessage;
 import com.nevermiss.ingestion.webhook.WebhookMessageAdapter;
+import com.nevermiss.ingestion.webhook.WebhookSecretCipher;
 import com.nevermiss.ingestion.webhook.WebhookSignatureVerifier;
 import com.nevermiss.model.dto.webhook.WebhookInboundPayload;
 import com.nevermiss.model.dto.webhook.WebhookSecretRotateDTO;
@@ -69,6 +70,7 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
     private final SysGroupMapper sysGroupMapper;
     private final SysUserGroupRelationMapper sysUserGroupRelationMapper;
     private final WebhookSignatureVerifier signatureVerifier;
+    private final WebhookSecretCipher secretCipher;
     private final WebhookMessageAdapter webhookMessageAdapter;
     private final InboundMessageGateway inboundMessageGateway;
     private final WebhookIngestionProperties properties;
@@ -83,6 +85,7 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
             SysGroupMapper sysGroupMapper,
             SysUserGroupRelationMapper sysUserGroupRelationMapper,
             WebhookSignatureVerifier signatureVerifier,
+            WebhookSecretCipher secretCipher,
             WebhookMessageAdapter webhookMessageAdapter,
             InboundMessageGateway inboundMessageGateway,
             WebhookIngestionProperties properties,
@@ -95,6 +98,7 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
                 sysGroupMapper,
                 sysUserGroupRelationMapper,
                 signatureVerifier,
+                secretCipher,
                 webhookMessageAdapter,
                 inboundMessageGateway,
                 properties,
@@ -110,6 +114,7 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
             SysGroupMapper sysGroupMapper,
             SysUserGroupRelationMapper sysUserGroupRelationMapper,
             WebhookSignatureVerifier signatureVerifier,
+            WebhookSecretCipher secretCipher,
             WebhookMessageAdapter webhookMessageAdapter,
             InboundMessageGateway inboundMessageGateway,
             WebhookIngestionProperties properties,
@@ -122,6 +127,7 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
         this.sysGroupMapper = sysGroupMapper;
         this.sysUserGroupRelationMapper = sysUserGroupRelationMapper;
         this.signatureVerifier = signatureVerifier;
+        this.secretCipher = secretCipher;
         this.webhookMessageAdapter = webhookMessageAdapter;
         this.inboundMessageGateway = inboundMessageGateway;
         this.properties = properties;
@@ -152,7 +158,9 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
         SysUser webhookIdentity = ensureWebhookIdentity(account, tenantId, now);
 
         String sourceKey = "whk_" + randomHex(12);
-        String activeSecret = "whsec_" + randomHex(32);
+        String plaintextSecret = "whsec_" + randomHex(32);
+        // 先加密校验主密钥（Fail-closed）：主密钥缺失时事务中止，不落任何群组/来源明文数据
+        String encryptedActiveSecret = secretCipher.encrypt(plaintextSecret);
 
         SysGroup group = new SysGroup();
         group.setTenantId(tenantId);
@@ -182,14 +190,14 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
         source.setName(name);
         source.setGroupId(group.getId());
         source.setPlatformIdentityId(webhookIdentity.getId());
-        source.setActiveSecret(activeSecret);
+        source.setActiveSecret(encryptedActiveSecret);
         source.setSecretVersion(1);
         source.setStatus(1);
         source.setCreatedAt(now);
         source.setUpdatedAt(now);
         inboundWebhookSourceMapper.insert(source);
 
-        return toSecretVO(source, activeSecret);
+        return toSecretVO(source, plaintextSecret);
     }
 
     @Override
@@ -221,16 +229,25 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
         }
 
         LocalDateTime now = LocalDateTime.now(clock);
-        String newSecret = "whsec_" + randomHex(32);
-        String nextPreviousSecret = graceMinutes == 0 ? null : source.getActiveSecret();
-        LocalDateTime nextPreviousExpiresAt = graceMinutes == 0 ? null : now.plusMinutes(graceMinutes);
+        String newPlaintextSecret = "whsec_" + randomHex(32);
+        String encryptedNewSecret = secretCipher.encrypt(newPlaintextSecret);
+
+        String nextPreviousEncryptedSecret = null;
+        LocalDateTime nextPreviousExpiresAt = null;
+        if (graceMinutes > 0 && source.getActiveSecret() != null && !source.getActiveSecret().isBlank()) {
+            // 若旧密钥已是 enc:v1: 密文则直接沿用，若为存量明文则在轮换时自动升级加密落库
+            nextPreviousEncryptedSecret = WebhookSecretCipher.isEncrypted(source.getActiveSecret())
+                    ? source.getActiveSecret()
+                    : secretCipher.encrypt(source.getActiveSecret());
+            nextPreviousExpiresAt = now.plusMinutes(graceMinutes);
+        }
         int nextVersion = (source.getSecretVersion() == null ? 1 : source.getSecretVersion()) + 1;
 
         int updated = inboundWebhookSourceMapper.updateRotatedSecret(
                 source.getId(),
                 accountId,
-                newSecret,
-                nextPreviousSecret,
+                encryptedNewSecret,
+                nextPreviousEncryptedSecret,
                 nextPreviousExpiresAt,
                 nextVersion,
                 now,
@@ -240,13 +257,13 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
             throw new BusinessException(ErrorCodeEnum.SYSTEM_ERROR.getCode(), "轮换 Webhook 密钥失败");
         }
 
-        source.setActiveSecret(newSecret);
-        source.setPreviousSecret(nextPreviousSecret);
+        source.setActiveSecret(encryptedNewSecret);
+        source.setPreviousSecret(nextPreviousEncryptedSecret);
         source.setPreviousSecretExpiresAt(nextPreviousExpiresAt);
         source.setSecretVersion(nextVersion);
         source.setSecretRotatedAt(now);
         source.setUpdatedAt(now);
-        return toSecretVO(source, newSecret);
+        return toSecretVO(source, newPlaintextSecret);
     }
 
     @Override
@@ -291,8 +308,12 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
             throw new BusinessException(ErrorCodeEnum.UNAUTHORIZED.getCode(), "无效或已禁用的 Webhook 来源");
         }
 
-        WebhookSignatureVerifier.VerificationResult verification = signatureVerifier.verify(
-                source,
+        String activePlaintext = secretCipher.decrypt(source.getActiveSecret());
+        String previousPlaintext = source.getPreviousSecret() == null ? null : secretCipher.decrypt(source.getPreviousSecret());
+        WebhookSignatureVerifier.VerificationResult verification = signatureVerifier.verifySecrets(
+                activePlaintext,
+                previousPlaintext,
+                source.getPreviousSecretExpiresAt(),
                 timestampHeader,
                 signatureHeader,
                 rawBody,
@@ -436,18 +457,18 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
 
     private WebhookSourceVO toVO(InboundWebhookSource source) {
         WebhookSourceVO vo = new WebhookSourceVO();
-        fillVO(vo, source);
+        fillVO(vo, source, resolveSecretPreview(source.getActiveSecret()));
         return vo;
     }
 
     private WebhookSourceSecretVO toSecretVO(InboundWebhookSource source, String plaintextSecret) {
         WebhookSourceSecretVO vo = new WebhookSourceSecretVO();
-        fillVO(vo, source);
+        fillVO(vo, source, maskSecret(plaintextSecret));
         vo.setSigningSecret(plaintextSecret);
         return vo;
     }
 
-    private void fillVO(WebhookSourceVO vo, InboundWebhookSource source) {
+    private void fillVO(WebhookSourceVO vo, InboundWebhookSource source, String secretPreview) {
         vo.setId(source.getId());
         vo.setSourceKey(source.getSourceKey());
         vo.setEndpointPath(INBOUND_ENDPOINT_PREFIX + source.getSourceKey());
@@ -457,12 +478,23 @@ public class WebhookSourceServiceImpl implements WebhookSourceService {
         vo.setPlatformIdentityId(source.getPlatformIdentityId());
         vo.setPlatformType(source.getPlatformType());
         vo.setPlatformTypeDesc(PlatformType.descOf(source.getPlatformType()));
-        vo.setSecretPreview(maskSecret(source.getActiveSecret()));
+        vo.setSecretPreview(secretPreview);
         vo.setSecretVersion(source.getSecretVersion());
         vo.setSecretRotatedAt(source.getSecretRotatedAt());
         vo.setPreviousSecretExpiresAt(source.getPreviousSecretExpiresAt());
         vo.setEnabled(source.isEnabled());
         vo.setCreatedAt(source.getCreatedAt());
+    }
+
+    private String resolveSecretPreview(String storedSecret) {
+        if (storedSecret == null || storedSecret.isBlank()) {
+            return "****";
+        }
+        try {
+            return maskSecret(secretCipher.decrypt(storedSecret));
+        } catch (BusinessException ex) {
+            return "whsec_****";
+        }
     }
 
     public static String maskSecret(String secret) {

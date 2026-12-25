@@ -32,6 +32,16 @@ public class PlatformResourceDownloaderRegistry {
         return platformType != null && downloaders.containsKey(platformType);
     }
 
+    /**
+     * 返回全部已注册资源下载器的平台码列表，供 {@code FileSyncJob} 在 SQL 层定向拉取待同步文件，
+     * 防止不支持资源下载的平台记录（如历史 Webhook 记录）占满分页造成全局队头阻塞。
+     */
+    public List<Integer> supportedPlatformCodes() {
+        return downloaders.keySet().stream()
+                .map(PlatformType::getCode)
+                .toList();
+    }
+
     public DownloadedFileResource downloadResource(SysFile sysFile) {
         if (sysFile == null) {
             throw new IllegalArgumentException("SysFile must not be null");

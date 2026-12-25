@@ -264,8 +264,10 @@ cp src/main/resources/application.example.yml src/main/resources/application.yml
   - `GET /group-sources/webhooks`：列出当前账号的 Webhook 来源（仅返回脱敏摘要 `secretPreview`，永不暴露明文密钥）。
   - `POST /group-sources/webhooks/{sourceId}/rotate-secret`：支持宽限期双密钥平滑轮换（`gracePeriodMinutes` 默认 60 分钟，设为 `0` 立即作废旧密钥），仅本次返回新明文密钥。
   - `PUT /group-sources/webhooks/{sourceId}/status`：启用或禁用来源（同步联动 `sys_group.status`）。
-- **外部入站投递端点（Fail-closed HMAC-SHA256）**：
-  - 端点：`POST /webhooks/inbound/{sourceKey}`（`SecurityConfig` 仅对 `POST` 放行绕过用户 JWT，业务层严格校验总开关、来源启用态、体积上限、防重放时间戳与常量时间 HMAC-SHA256 签名，失败返回真实 HTTP `401`/`400`/`403`/`413`）。
+- **外部入站投递端点（体积前置限长 + Fail-closed HMAC-SHA256）**：
+  - 端点：`POST /webhooks/inbound/{sourceKey}`（`SecurityConfig` 仅对 `POST` 放行绕过用户 JWT；控制器先按 `Content-Length` 快速拒收、再流式有界分片读取请求体，超 `maxPayloadBytes` 立即中断并返回 HTTP `413`，随后校验总开关、来源启用态、防重放时间戳与常量时间 HMAC-SHA256 签名，失败返回真实 HTTP `401`/`400`/`403`/`413`）。
+  - **密钥静态加密落库**：数据库 `inbound_webhook_source.active_secret` / `previous_secret`（Flyway `V3` 扩列 `varchar(512)`）强制以 AES-256-GCM 版本化密文（`enc:v1:...`）存储，主密钥由 `NEVERMISS_WEBHOOK_SECRET_ENCRYPTION_KEY`（至少 32 字符）注入；未配置时 Fail-closed 拒绝写入/解密，绝不回退明文。
+  - **附件下载能力边界（明确未成立）**：通用 Webhook 当前仅支持 `text` 文本消息；外部附件自动下载链路（需独立 SSRF 防护与签名上传通道）明确尚未开放，传入 `image`/`file`/`folder` 将返回 HTTP `400`，且 `FileSyncJob` 按已注册平台下载器定向拉取，彻底隔离未支持平台以防队头阻塞。
   - 请求头：
     - `X-NeverMiss-Timestamp`：Unix Epoch 秒级时间戳（默认容差 `±300s`）。
     - `X-NeverMiss-Signature`：`sha256=<hex(HMAC-SHA256(secret, timestamp + "." + rawBody))>`。
@@ -286,7 +288,8 @@ cp src/main/resources/application.example.yml src/main/resources/application.yml
 | `nevermiss.webhook.enabled` | `NEVERMISS_WEBHOOK_ENABLED` | `true` | Webhook 入站总开关，关闭时返回 HTTP `403`。 |
 | `nevermiss.webhook.timestamp-tolerance-seconds` | `NEVERMISS_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS` | `300` | 防重放时间戳容差窗口（秒）。 |
 | `nevermiss.webhook.default-rotation-grace-minutes` | `NEVERMISS_WEBHOOK_DEFAULT_ROTATION_GRACE_MINUTES` | `60` | 密钥轮换默认宽限期（分钟）；`0` 表示立即作废旧密钥。 |
-| `nevermiss.webhook.max-payload-bytes` | `NEVERMISS_WEBHOOK_MAX_PAYLOAD_BYTES` | `262144` | 单次 Webhook 请求体最大字节数（默认 256 KB），超限返回 HTTP `413`。 |
+| `nevermiss.webhook.max-payload-bytes` | `NEVERMISS_WEBHOOK_MAX_PAYLOAD_BYTES` | `262144` | 单次 Webhook 请求体最大字节数（默认 256 KB），前置流式截断并返回 HTTP `413`。 |
+| `nevermiss.webhook.secret-encryption-key` | `NEVERMISS_WEBHOOK_SECRET_ENCRYPTION_KEY` | 留空（必填） | Webhook 签名密钥静态加密主密钥（AES-256-GCM，至少 32 字符）；未配置时 Fail-closed 拒绝写入/解密密钥。 |
 
 ## 安全基线配置（CORS / Actuator / Swagger）
 

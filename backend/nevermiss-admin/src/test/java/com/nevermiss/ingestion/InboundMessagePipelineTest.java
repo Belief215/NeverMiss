@@ -148,6 +148,39 @@ class InboundMessagePipelineTest {
         PlatformResourceDownloaderRegistry registry = new PlatformResourceDownloaderRegistry(List.of(feishuDownloader));
         assertTrue(registry.supports(PlatformType.FEISHU.getCode()));
         assertFalse(registry.supports(PlatformType.WEBHOOK.getCode()));
+        assertEquals(List.of(PlatformType.FEISHU.getCode()), registry.supportedPlatformCodes());
+
+        // 校验 WebhookMessageAdapter 显式拒绝附件消息类型（附件链路明确未成立）
+        WebhookMessageAdapter webhookAdapter = new WebhookMessageAdapter();
+        InboundWebhookSource whSource = webhookSource("whk_att", "t-1", 20L);
+        for (String type : List.of("file", "image", "folder")) {
+            WebhookInboundPayload p = new WebhookInboundPayload();
+            p.setMessageId("m-" + type);
+            p.setMessageType(type);
+            p.setFileName("demo.pdf");
+            assertThrows(IllegalArgumentException.class,
+                    () -> webhookAdapter.adapt(new WebhookMessageAdapter.WebhookEventContext(whSource, p, "{}")));
+        }
+
+        // 校验 SysFileServiceImpl 不会为无下载器/无资源 key 的 Webhook 消息创建 sync_status=0 孤立记录
+        com.nevermiss.service.impl.SysFileServiceImpl sysFileServiceImpl = new com.nevermiss.service.impl.SysFileServiceImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(sysFileServiceImpl, "resourceDownloaderRegistry", registry);
+
+        com.nevermiss.model.entity.RawMessage webhookFileMsg = new com.nevermiss.model.entity.RawMessage();
+        webhookFileMsg.setPlatformType(PlatformType.WEBHOOK.getCode());
+        webhookFileMsg.setMessageType("file");
+        webhookFileMsg.setFileName("report.pdf");
+        assertFalse(Boolean.TRUE.equals(
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(sysFileServiceImpl, "isDownloadableResource", webhookFileMsg)
+        ));
+
+        com.nevermiss.model.entity.RawMessage feishuFileMsg = new com.nevermiss.model.entity.RawMessage();
+        feishuFileMsg.setPlatformType(PlatformType.FEISHU.getCode());
+        feishuFileMsg.setMessageType("file");
+        feishuFileMsg.setFileKey("file_v3_123");
+        assertTrue(Boolean.TRUE.equals(
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(sysFileServiceImpl, "isDownloadableResource", feishuFileMsg)
+        ));
 
         SysFile feishuFile = new SysFile();
         feishuFile.setPlatformType(PlatformType.FEISHU.getCode());
