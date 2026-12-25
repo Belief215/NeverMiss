@@ -5,6 +5,7 @@ import '../../core/nm_client.dart';
 import '../../core/page_cache.dart';
 import '../../ui/nm_bottom_sheet.dart';
 import '../../ui/nm_motion.dart';
+import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
 import 'chat_sheet.dart';
@@ -114,37 +115,16 @@ class _AssistantPageState extends State<AssistantPage> {
   /// 走 `PUT /api/assistant/conversations/{id}`：**服务端持久化**。
   /// 成功后本地乐观更新列表，省一次列表请求；失败则回滚并提示。
   Future<void> _renameConversation(ConversationItem item) async {
-    final controller = TextEditingController(text: item.title);
-    final newTitle = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('重命名会话', style: TextStyle(fontSize: 17)),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          // 与后端 `@Size(max = 32)` / Service 的 TITLE_MAX_LENGTH 一致。
-          // 此前写 40，用户输入 33–40 字会被后端拒绝并报错。
-          maxLength: 32,
-          decoration: const InputDecoration(
-            hintText: '输入新的会话名称',
-            counterText: '',
-          ),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
+    final newTitle = await NmDialog.prompt(
+      context,
+      title: '重命名会话',
+      initialValue: item.title,
+      hintText: '输入新的会话名称',
+      // 与后端 `@Size(max = 32)` / Service 的 TITLE_MAX_LENGTH 一致。
+      maxLength: 32,
+      cancelLabel: '取消',
+      confirmLabel: '保存',
     );
-    controller.dispose();
 
     if (!mounted || newTitle == null || newTitle.isEmpty) return;
     if (newTitle == item.title) return;
@@ -197,7 +177,6 @@ class _AssistantPageState extends State<AssistantPage> {
     await NmBottomSheet.show<void>(
       context,
       heightFactor: 1.0,
-      barrierColor: const Color(0x4D111827),
       child: ChatSheet(
         client: widget.client,
         initialConversationId: conversationId,
@@ -226,7 +205,7 @@ class _AssistantPageState extends State<AssistantPage> {
   Future<void> _showConversationsSheet(BuildContext sheetContext) async {
     await NmBottomSheet.show<void>(
       context,
-      heightFactor: 0.88,
+      heightFactor: 0.85,
       child: _ConversationsSheetBody(
         // 传入当前快照；抽屉内部的删除/重命名会回调并自行刷新显示。
         sessions: _sessions,
@@ -257,58 +236,63 @@ class _AssistantPageState extends State<AssistantPage> {
             children: [
               _header(),
               if (_loading && !hasSessions)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    '正在加载对话…',
-                    style: TextStyle(fontSize: 12, color: NmTokens.textMuted),
+                const Expanded(
+                  child: NmStateView.loading(title: '正在加载对话…'),
+                )
+              else if (_error.isNotEmpty && !hasSessions)
+                Expanded(
+                  child: NmStateView.error(
+                    title: '对话列表暂时无法加载',
+                    description: _error,
+                    onRetry: _loadSessions,
+                    retryLabel: '重新加载',
                   ),
                 )
-              else if (_error.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _error,
-                          style: const TextStyle(fontSize: 12, color: NmTokens.textMuted),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: _loadSessions,
-                        icon: const Icon(Icons.refresh, size: 18),
-                        tooltip: '重新加载对话',
-                        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                      ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: hasSessions
-                    ? ListView(
-                        // 底部留出悬浮栏的高度，避免最后一条会话被它盖住。
-                        padding: const EdgeInsets.only(bottom: 96),
-                        children: [
-                          ConversationList(
-                            groups: groupConversations(_sessions),
-                            onOpen: (item) =>
-                                _openChat(conversationId: item.id, title: item.title),
-                            onDelete: _deleteConversation,
-                            onRename: _renameConversation,
+              else
+                Expanded(
+                  child: hasSessions
+                      ? NmRefreshIndicator(
+                          onRefresh: _loadSessions,
+                          child: ListView(
+                            physics: NmScrollPhysics.bouncingAlwaysScrollable,
+                            padding: const EdgeInsets.only(bottom: 96),
+                            children: [
+                              if (_error.isNotEmpty) ...[
+                                NmNotice(
+                                  tone: NmNoticeTone.error,
+                                  child: Text(_error),
+                                ),
+                                const SizedBox(height: NmSpace.sm),
+                              ],
+                              ConversationList(
+                                groups: groupConversations(_sessions),
+                                onOpen: (item) => _openChat(
+                                  conversationId: item.id,
+                                  title: item.title,
+                                ),
+                                onDelete: _deleteConversation,
+                                onRename: _renameConversation,
+                              ),
+                            ],
                           ),
-                        ],
-                      )
-                    : SingleChildScrollView(
-                        child: AssistantEmptyState(
-                          onNewChat: _openChat,
-                          onQuickPrompt: (promptId) {
-                            final question = kQuickPromptQuestions[promptId];
-                            if (question != null) _openChat(prompt: question);
-                          },
+                        )
+                      : NmRefreshIndicator(
+                          onRefresh: _loadSessions,
+                          child: SingleChildScrollView(
+                            physics: NmScrollPhysics.bouncingAlwaysScrollable,
+                            padding: const EdgeInsets.only(bottom: NmSpace.xxl),
+                            child: AssistantEmptyState(
+                              onNewChat: _openChat,
+                              onQuickPrompt: (promptId) {
+                                final question = kQuickPromptQuestions[promptId];
+                                if (question != null) {
+                                  _openChat(prompt: question);
+                                }
+                              },
+                            ),
+                          ),
                         ),
-                      ),
-              ),
+                ),
             ],
           ),
           if (hasSessions)

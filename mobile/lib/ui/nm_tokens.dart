@@ -111,9 +111,11 @@ class NmTokens {
   static const Color divider = Color(0x120F172A);
   /// 焦点环：`rgba(37, 99, 235, 0.22)`
   static const Color focusRing = Color(0x382563EB);
+  /// 统一模态遮罩（抽屉与弹窗共用）：`rgba(15, 23, 42, 0.45)`
+  static const Color scrim = Color(0x730F172A);
 
   // ---------------------------------------------------------------------------
-  // 圆角刻度（标准 5 档：sm=8, md=12, lg=16, xl=22, pill=999）
+  // 圆角刻度（标准 5 档：sm=8, md=12, lg=16, xl=22, 2xl=24, pill=999）
   // ---------------------------------------------------------------------------
   static const double radiusXs = 4;
   static const double radiusSm = 8;
@@ -122,6 +124,10 @@ class NmTokens {
   static const double radiusXl = 22;
   static const double radius2xl = 24;
   static const double radiusPill = 999;
+
+  /// 弹窗统一圆角（20px）与底部抽屉顶圆角（24px）
+  static const double dialogRadius = 20;
+  static const double sheetTopRadius = radius2xl;
 
   // ---------------------------------------------------------------------------
   // 阴影层级（Level 1 轻抬升 / Level 2 浮层）

@@ -1,165 +1,156 @@
 part of 'insights_page.dart';
 
 extension _InsightsSignalBoard on _InsightsPageState {
-  /// 页头。H5 `.header` / `.title-row` / `.page-subtitle`。
-  /// 移动端不加 padding-top（H5 的 16px 是为避开浏览器视口）。
+  /// 统一页头（复用 `NmPageHeader`）。
   Widget _header() {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.auto_awesome, size: 24, color: NmTokens.purple600),
-              const SizedBox(width: 8),
-              Text(
-                'AI 智能洞察中心',
-                style: TextStyle(
-                  fontSize: NmTokens.headerTitleSize,
-                  fontWeight: NmTokens.headerTitleWeight,
-                  color: NmTokens.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Padding(
-            padding: EdgeInsets.only(left: 32),
-            child: Text(
-              '群聊关键信息智能提取',
-              style: TextStyle(fontSize: 14, color: NmTokens.textSecondary),
-            ),
-          ),
-        ],
-      ),
+    return const NmPageHeader(
+      title: 'AI 智能洞察中心',
+      subtitle: '群聊关键信息智能提取',
     );
   }
 
-  /// Today's Signal 信号板。H5 `.signal-board`：紫色实底 + 左侧大数字 +
-  /// 右侧两行指标 + 状态点/重试。
+  /// Today's Signal 信号板（M4-2a：退役纯紫实底块，收敛为克制白底抬升卡 + 顶细品牌条）。
+  ///
+  /// 保留三项指标的 [NmAnimatedNumber] 跳动动画与错误态重试入口。
   Widget _signalBoard() {
+    final c = context.nmColors;
     final stats = _stats;
     final unavailable = _statsLoading || _statsError;
     const placeholder = '—';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
+      key: const ValueKey('insights-signal-board'),
+      width: double.infinity,
       decoration: BoxDecoration(
-        color: NmTokens.purple700,
-        borderRadius: BorderRadius.circular(NmTokens.radiusXl),
-        border: Border.all(color: NmTokens.purple700),
+        color: c.surfaceCard,
+        borderRadius: BorderRadius.circular(NmTokens.radiusLg),
+        border: Border.all(color: c.brandBorder),
+        boxShadow: NmTokens.shadowSubtle,
       ),
-      child: Row(
-        // 不能用 CrossAxisAlignment.stretch：Row 的高度由子元素决定，
-        // 在 NmPage 的 Column 里拿到的是无界高度，stretch 会抛
-        // BoxConstraints 断言并导致整块不渲染。两侧各自 mainAxisAlignment
-        // 居中即可（H5 的 .signal-board 用 align-items: stretch，
-        // 但其子元素自带 justify-content: center，视觉等价）。
-        crossAxisAlignment: CrossAxisAlignment.center,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text(
-                  "TODAY'S SIGNAL",
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: NmTokens.purple200,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                if (unavailable)
-                  const Text(
-                    '—',
-                    style: TextStyle(
-                      fontSize: 42,
-                      fontWeight: FontWeight.w700,
-                      height: 1,
-                      color: NmTokens.textInverse,
-                    ),
-                  )
-                else
-                  NmAnimatedNumber(
-                    value: stats?.insights ?? 0,
-                    style: const TextStyle(
-                      fontSize: 42,
-                      fontWeight: FontWeight.w700,
-                      height: 1,
-                      color: NmTokens.textInverse,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                const SizedBox(height: 4),
-                const Text(
-                  '条值得留意的洞察',
-                  style: TextStyle(fontSize: 12, color: NmTokens.purple100),
-                ),
-              ],
+          Container(
+            height: 3,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [c.brand, NmTokens.indigo500],
+              ),
             ),
           ),
-          const SizedBox(width: 16),
-          // H5 `.signal-side`：两行指标 + 状态。
-          SizedBox(
-            width: 132,
+          Padding(
+            padding: const EdgeInsets.all(NmSpace.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _statRow(
-                  '高优先级',
-                  // 传**数值**而非已格式化的字符串，才能做数字跳动。
-                  // 三个指标都应跳动——此前只有左侧大数字有动画，右侧两个
-                  // 是静态文本，属于实现遗漏。
-                  value: unavailable ? null : (stats?.highPriority ?? 0),
-                  placeholder: placeholder,
-                ),
-                const SizedBox(height: 6),
-                _statRow(
-                  '已分析消息',
-                  value: unavailable ? null : (stats?.analyzed ?? 0),
-                  placeholder: placeholder,
-                ),
-                const SizedBox(height: 8),
-                if (_statsError)
-                  GestureDetector(
-                    onTap: _reloadStats,
-                    child: const Row(
-                      children: [
-                        Icon(Icons.refresh, size: 14, color: NmTokens.textInverse),
-                        SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            '统计暂不可用 · 重试',
-                            style: TextStyle(fontSize: 10, color: NmTokens.textInverse),
-                          ),
-                        ),
-                      ],
+                Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: c.brand,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                  )
-                else
-                  // H5 `.signal-status`：小圆点 + 文案。
-                  Row(
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        "TODAY'S SIGNAL",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: NmTextStyles.micro.copyWith(color: c.brand),
+                      ),
+                    ),
+                    const SizedBox(width: NmSpace.xs),
+                    if (_statsError)
+                      GestureDetector(
+                        onTap: _reloadStats,
+                        child: const NmBadge(
+                          label: '统计异常 · 重试',
+                          tone: NmBadgeTone.danger,
+                          icon: Icons.refresh_rounded,
+                          compact: true,
+                        ),
+                      )
+                    else
+                      NmBadge(
+                        label: _statsLoading ? '读取统计中' : '今日概览',
+                        tone: _statsLoading
+                            ? NmBadgeTone.brand
+                            : NmBadgeTone.neutral,
+                        showDot: true,
+                        compact: true,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: NmSpace.sm),
+                Divider(height: 1, color: c.divider),
+                const SizedBox(height: NmSpace.sm),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                          color: NmTokens.purple200,
-                          shape: BoxShape.circle,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (unavailable)
+                              Text(
+                                placeholder,
+                                style: NmTextStyles.displayMetric.copyWith(
+                                  fontSize: 36,
+                                  color: c.inkPrimary,
+                                ),
+                              )
+                            else
+                              NmAnimatedNumber(
+                                value: stats?.insights ?? 0,
+                                style: NmTextStyles.displayMetric.copyWith(
+                                  fontSize: 36,
+                                  color: c.inkPrimary,
+                                ),
+                              ),
+                            const SizedBox(height: NmSpace.xxs),
+                            Text(
+                              '条值得留意的洞察',
+                              style: NmTextStyles.caption.copyWith(
+                                color: c.inkMuted,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        _statsLoading ? '正在读取统计' : '今日概览',
-                        style: const TextStyle(fontSize: 10, color: NmTokens.purple100),
+                      VerticalDivider(width: 24, thickness: 1, color: c.divider),
+                      SizedBox(
+                        width: 132,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            _statRow(
+                              '高优先级',
+                              value: unavailable ? null : (stats?.highPriority ?? 0),
+                              placeholder: placeholder,
+                              highlightColor: !unavailable &&
+                                      (stats?.highPriority ?? 0) > 0
+                                  ? c.danger
+                                  : null,
+                            ),
+                            const SizedBox(height: NmSpace.xs),
+                            _statRow(
+                              '已分析消息',
+                              value: unavailable ? null : (stats?.analyzed ?? 0),
+                              placeholder: placeholder,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
+                ),
               ],
             ),
           ),
@@ -168,12 +159,18 @@ extension _InsightsSignalBoard on _InsightsPageState {
     );
   }
 
-  /// 右侧指标行。数值经 [NmAnimatedNumber] 渲染，因此**三个指标都会跳动**。
-  ///
-  /// 提取为独立组件 [NmStatRow] 是为了让它可被单独测试——此前它是私有方法，
-  /// 只能靠"看真机"发现右侧两个指标没动画。
-  Widget _statRow(String label, {required int? value, required String placeholder}) {
-    return NmStatRow(label: label, value: value, placeholder: placeholder);
+  Widget _statRow(
+    String label, {
+    required int? value,
+    required String placeholder,
+    Color? highlightColor,
+  }) {
+    return NmStatRow(
+      label: label,
+      value: value,
+      placeholder: placeholder,
+      valueColor: highlightColor,
+    );
   }
 
   Widget _list() {
@@ -188,48 +185,58 @@ extension _InsightsSignalBoard on _InsightsPageState {
       );
     }
     if (_tasks.isEmpty) {
-      // 保留带图标的空态（H5 也有图标版，但 Flutter 版解释更完整）。
       return const NmStateView.empty(
-        icon: Icons.auto_awesome,
+        icon: Icons.auto_awesome_outlined,
         title: '暂无新的洞察',
         description: '当群聊中出现值得关注的任务、文件或日程时，会在这里显示。',
       );
     }
 
+    final c = context.nmColors;
     return Column(
       children: [
         for (var i = 0; i < _tasks.length; i++)
           Padding(
-            padding: EdgeInsets.only(bottom: i == _tasks.length - 1 ? 0 : 16),
-            child: _insightCard(_tasks[i]),
+            padding: EdgeInsets.only(
+              bottom: i == _tasks.length - 1 ? 0 : NmSpace.md,
+            ),
+            child: NmSwipeAction(
+              actionLabel: '标记处理',
+              actionIcon: Icons.check_rounded,
+              actionColor: c.brand,
+              threshold: -84,
+              radius: NmTokens.radiusLg,
+              groupController: _swipeGroup,
+              itemKey: _tasks[i].id ?? i,
+              onAction: _archiving.contains('${_tasks[i].id}')
+                  ? null
+                  : () => _archive(_tasks[i]),
+              child: _insightCard(_tasks[i]),
+            ),
           ),
       ],
     );
   }
 
-  /// 页面说明卡。与首页「AI 智能驱动」、设置页「你的数据，由你决定」共用
-  /// [NmInfoCard]（三者在 H5 里共用同一个渐变 token）。
+  /// 页面底部说明卡（全站统一 NmInfoCard 与品牌钴蓝）。
   Widget _infoCard() {
     return const NmInfoCard(
       icon: Icons.auto_awesome,
-      accent: NmTokens.purple600,
+      accent: NmTokens.primary,
       title: '智能过滤已开启',
       description: 'AI 已自动为您提取群聊关键信息，并过滤了无关的闲聊内容。',
     );
   }
 }
 
-/// 信号板右侧的指标行：标签 + 数值。
-///
-/// 数值用 [NmAnimatedNumber] 渲染而不是 [Text]，使**每个指标都参与数字跳动**。
-/// 独立成公开组件以便单测——历史缺陷正是"只有大数字有动画、右侧两个是静态
-/// 文本"，而私有方法无法被直接断言。
+/// 信号板右侧指标行：标签 + 数值（参与 [NmAnimatedNumber] 跳动）。
 class NmStatRow extends StatelessWidget {
   const NmStatRow({
     super.key,
     required this.label,
     required this.value,
     required this.placeholder,
+    this.valueColor,
   });
 
   final String label;
@@ -237,21 +244,23 @@ class NmStatRow extends StatelessWidget {
   /// null 表示统计不可用，显示 [placeholder]。
   final int? value;
   final String placeholder;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
-    const valueStyle = TextStyle(
-      fontSize: 15,
+    final c = context.nmColors;
+    final valueStyle = NmTextStyles.cardTitle.copyWith(
+      fontSize: 16,
       fontWeight: FontWeight.w700,
-      color: NmTokens.textInverse,
-      fontFeatures: [FontFeature.tabularFigures()],
+      color: valueColor ?? c.inkPrimary,
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
     return Row(
       children: [
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(fontSize: 11, color: NmTokens.purple100),
+            style: NmTextStyles.caption.copyWith(color: c.inkMuted),
           ),
         ),
         if (value == null)
@@ -263,13 +272,14 @@ class NmStatRow extends StatelessWidget {
   }
 }
 
-/// H5 `PlatformBadge`：平台首字 + 对应色。未知平台显示「群」。
-Widget _platformBadge(String platformType) {
+/// 平台首字微徽章。
+Widget _platformBadge(BuildContext context, String platformType) {
+  final c = context.nmColors;
   final p = platformVisualOf(platformType);
   final (bg, fg) = switch (p.text) {
-    'blue' => (NmTokens.blue100, NmTokens.blue600),
-    'green' => (NmTokens.green100, NmTokens.green600),
-    _ => (NmTokens.purple100, NmTokens.purple600),
+    'blue' => (c.brandSoft, c.brand),
+    'green' => (c.successSoft, c.success),
+    _ => (c.surfaceSubtle, c.inkSecondary),
   };
   return Container(
     width: 20,
@@ -277,31 +287,33 @@ Widget _platformBadge(String platformType) {
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: bg,
-      borderRadius: BorderRadius.circular(NmTokens.radiusXs),
+      borderRadius: BorderRadius.circular(NmTokens.radiusSm),
     ),
     child: Text(
       p.label,
-      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: fg),
+      style: NmTextStyles.micro.copyWith(
+        fontSize: 10,
+        letterSpacing: 0,
+        color: fg,
+      ),
     ),
   );
 }
 
-/// H5 `getImportanceGradientClass`：≥90 红、≥70 橙、≥50 蓝、其余紫。
-List<Color> _importanceGradient(int percentage) {
-  if (percentage >= 90) return const [NmTokens.red500, NmTokens.red600];
-  if (percentage >= 70) return const [NmTokens.orange400, NmTokens.orange600];
-  if (percentage >= 50) return const [NmTokens.blue500, NmTokens.blue600];
-  return const [NmTokens.purple500, NmTokens.purple600];
+/// 重要度语义视觉（≥90 紧急红、≥70 预警琥珀、≥50 品牌钴蓝、其余中性）。
+({Color bg, Color fg}) _importanceTone(NmColors c, int percentage) {
+  if (percentage >= 90) return (bg: c.dangerSoft, fg: c.danger);
+  if (percentage >= 70) return (bg: c.warningSoft, fg: c.warning);
+  if (percentage >= 50) return (bg: c.brandSoft, fg: c.brand);
+  return (bg: c.surfaceSubtle, fg: c.inkSecondary);
 }
 
-/// H5 `getTaskTypeIcon`：DEADLINE→alert、TASK→file、SCHEDULE→日历、
-/// FILE→file、其余→trending。
 IconData _taskTypeIcon(String itemType) {
   switch (itemType.toUpperCase()) {
     case 'DEADLINE':
       return Icons.error_outline;
     case 'TASK':
-      return Icons.insert_drive_file_outlined;
+      return Icons.task_alt_rounded;
     case 'SCHEDULE':
       return Icons.calendar_today_outlined;
     case 'FILE':
@@ -311,13 +323,11 @@ IconData _taskTypeIcon(String itemType) {
   }
 }
 
-/// H5 `formatTime`：HH:mm。
 String _formatTime(DateTime? d) {
   if (d == null) return '';
   return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }
 
-/// H5 `parseTags`：字符串按逗号拆，数组直接用。
 List<String> _parseTags(String? raw) {
   if (raw == null || raw.isEmpty) return const [];
   return raw

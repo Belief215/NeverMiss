@@ -9,6 +9,7 @@ import '../../core/page_cache.dart';
 import '../../core/preferences_store.dart';
 import '../../models/nm_models.dart';
 import '../../ui/nm_state.dart';
+import '../../ui/nm_swipe_action.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
 import 'insight_detail_sheet.dart';
@@ -49,6 +50,13 @@ class _InsightsPageState extends State<InsightsPage> {
 
   String _filter = 'ALL';
   final Set<String> _archiving = {};
+  final NmSwipeGroupController _swipeGroup = NmSwipeGroupController(null);
+
+  @override
+  void dispose() {
+    _swipeGroup.dispose();
+    super.dispose();
+  }
 
   /// 展开态：默认偏好 + 按条目 ID 的显式 override（Spec 6.3）。
   /// 手动操作优先于默认偏好，分页追加与刷新都不重置。
@@ -236,33 +244,35 @@ class _InsightsPageState extends State<InsightsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     return NmPage(
+      onRefresh: _load,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _header(),
           _signalBoard(),
-          const SizedBox(height: 16),
+          const SizedBox(height: NmSpace.md),
           NmSegmentedFilter(
             options: _filters,
             active: _filter,
-            accent: NmTokens.purple600,
+            accent: c.brand,
             onChanged: _switchFilter,
           ),
-          const SizedBox(height: 16),
-          const Text(
-            '待处理信号',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: NmTokens.textPrimary,
+          const SizedBox(height: NmSpace.xl),
+          NmSectionHeader(
+            title: '待处理信号',
+            icon: Icons.auto_awesome_outlined,
+            accent: c.brand,
+            trailing: NmBadge(
+              label: '${_tasks.length} 条',
+              tone: NmBadgeTone.neutral,
             ),
           ),
-          const SizedBox(height: 12),
           _list(),
-          const SizedBox(height: 16),
+          const SizedBox(height: NmSpace.lg),
           _infoCard(),
-          const SizedBox(height: 24),
+          const SizedBox(height: NmSpace.xl),
         ],
       ),
     );

@@ -37,119 +37,106 @@ extension _ChatSheetActions on _ChatSheetState {
       downloadUrl: citation['downloadUrl'] as String?,
     );
 
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: NmTokens.bgCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(NmTokens.radius2xl)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: NmTokens.borderLight,
-                    borderRadius: BorderRadius.circular(NmTokens.radiusPill),
-                  ),
+    await NmBottomSheet.showCompact<void>(
+      context,
+      child: Builder(
+        builder: (sheetContext) {
+          final c = sheetContext.nmColors;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                NmBadge(
+                  label: citation['source'] == DownloadPolicy.sourceGenerated
+                      ? '助理生成文件'
+                      : '在线文件',
+                  tone: citation['source'] == DownloadPolicy.sourceGenerated
+                      ? NmBadgeTone.success
+                      : NmBadgeTone.brand,
+                  compact: true,
                 ),
-              ),
-              Text(
-                citation['source'] == DownloadPolicy.sourceGenerated
-                    ? '助理生成文件'
-                    : '在线文件',
-                style: const TextStyle(fontSize: 12, color: NmTokens.textMuted),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${citation['title'] ?? citation['fileName'] ?? '未命名文件'}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: NmTokens.textPrimary,
-                ),
-              ),
-              if (citation['groupName'] != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: NmSpace.xs),
                 Text(
-                  '来源群聊：${citation['groupName']}',
-                  style: const TextStyle(fontSize: 12, color: NmTokens.textMuted),
+                  '${citation['title'] ?? citation['fileName'] ?? '未命名文件'}',
+                  style: NmTextStyles.sectionTitle.copyWith(color: c.inkPrimary),
                 ),
-              ],
-              if (target == null) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  '该文件当前没有可用的下载地址。',
-                  style: TextStyle(fontSize: 12, color: NmTokens.textMuted),
-                ),
-              ],
-              const SizedBox(height: 16),
-              if (target != null)
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () async {
-                      // 此前这里只解析出地址就 `pop()` 关掉抽屉——**并没有下载**，
-                      // 用户拿不到任何文件。现在真正落盘。
-                      //
-                      // 先取地址：地址解析可能失败，失败时不该先关掉抽屉让用户
-                      // 以为成功了。
-                      final url = await _resolveDownloadUrl(target);
-                      if (!sheetContext.mounted) return;
-                      if (url == null) {
-                        ScaffoldMessenger.of(sheetContext).showSnackBar(
-                          const SnackBar(content: Text('无法获取下载地址')),
-                        );
-                        return;
-                      }
+                if (citation['groupName'] != null) ...[
+                  const SizedBox(height: NmSpace.xs),
+                  Text(
+                    '来源群聊：${citation['groupName']}',
+                    style: NmTextStyles.caption.copyWith(color: c.inkMuted),
+                  ),
+                ],
+                if (target == null) ...[
+                  const SizedBox(height: NmSpace.sm),
+                  Text(
+                    '该文件当前没有可用的下载地址。',
+                    style: NmTextStyles.caption.copyWith(color: c.inkMuted),
+                  ),
+                ],
+                const SizedBox(height: NmSpace.md),
+                if (target != null)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        final url = await _resolveDownloadUrl(target);
+                        if (!sheetContext.mounted) return;
+                        if (url == null) {
+                          ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            const SnackBar(content: Text('无法获取下载地址')),
+                          );
+                          return;
+                        }
 
-                      final name = '${citation['title'] ?? citation['fileName'] ?? '下载文件'}';
-                      _update(() => _downloading = true);
-                      try {
-                        final result = await _downloadService.download(
-                          url: url,
-                          fileName: name,
-                          accountId: AuthStore.instance.accountIdSync,
-                        );
-                        if (!sheetContext.mounted) return;
-                        Navigator.of(sheetContext).pop();
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          content: Text('已保存到 ${result.path}'),
-                          duration: const Duration(seconds: 4),
-                        ));
-                      } on DownloadException catch (e) {
-                        if (!sheetContext.mounted) return;
-                        ScaffoldMessenger.of(sheetContext)
-                            .showSnackBar(SnackBar(content: Text(e.message)));
-                      } finally {
-                        if (mounted) _update(() => _downloading = false);
-                      }
-                    },
-                    icon: _downloading
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.download, size: 18),
-                    label: Text(_downloading ? '下载中…' : '下载'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(NmTokens.touchTarget),
+                        final name =
+                            '${citation['title'] ?? citation['fileName'] ?? '下载文件'}';
+                        _update(() => _downloading = true);
+                        try {
+                          final result = await _downloadService.download(
+                            url: url,
+                            fileName: name,
+                            accountId: AuthStore.instance.accountIdSync,
+                          );
+                          if (!sheetContext.mounted) return;
+                          Navigator.of(sheetContext).pop();
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('已保存到 ${result.path}'),
+                              duration: const Duration(seconds: 4),
+                            ),
+                          );
+                        } on DownloadException catch (e) {
+                          if (!sheetContext.mounted) return;
+                          ScaffoldMessenger.of(sheetContext)
+                              .showSnackBar(SnackBar(content: Text(e.message)));
+                        } finally {
+                          if (mounted) _update(() => _downloading = false);
+                        }
+                      },
+                      icon: _downloading
+                          ? SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: c.inkInverse,
+                              ),
+                            )
+                          : const Icon(Icons.download_rounded, size: 18),
+                      label: Text(_downloading ? '下载中…' : '下载'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(NmTokens.touchTarget),
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -266,84 +253,86 @@ extension _ChatSheetActions on _ChatSheetState {
     });
   }
 
-  /// H5 `ChatComposer` 的「添加到对话」工具抽屉。
+  /// 「添加到对话」紧凑抽屉（接入统一 `NmBottomSheet.showCompact` 窗口规范）。
   Future<void> _showComposerTools() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: NmTokens.bgCard,
-      isScrollControlled: true,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(NmTokens.radius2xl)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '添加到对话',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: NmTokens.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                '选择后会附在下一条消息中发送',
-                style: TextStyle(fontSize: 12, color: NmTokens.textMuted),
-              ),
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _pickReferenceFiles();
-                },
-                borderRadius: BorderRadius.circular(NmTokens.radiusMd),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                  decoration: BoxDecoration(
-                    color: NmTokens.orange50,
-                    border: Border.all(color: NmTokens.orange100),
-                    borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+    await NmBottomSheet.showCompact<void>(
+      context,
+      child: Builder(
+        builder: (sheetContext) {
+          final c = sheetContext.nmColors;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '添加到对话',
+                  style: NmTextStyles.sectionTitle.copyWith(
+                    fontSize: 17,
+                    color: c.inkPrimary,
                   ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.folder_open_outlined, size: 21, color: NmTokens.orange600),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '在线文件',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: NmTokens.textPrimary,
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              '从已同步文件中选择参考资料',
-                              style: TextStyle(fontSize: 11, color: NmTokens.textMuted),
-                            ),
-                          ],
+                ),
+                const SizedBox(height: NmSpace.xxs),
+                Text(
+                  '选择后会附在下一条消息中发送',
+                  style: NmTextStyles.caption.copyWith(color: c.inkMuted),
+                ),
+                const SizedBox(height: NmSpace.md),
+                InkWell(
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _pickReferenceFiles();
+                  },
+                  borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.brandSoft,
+                      border: Border.all(color: c.brandBorder),
+                      borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.folder_open_outlined,
+                          size: 20,
+                          color: c.brand,
                         ),
-                      ),
-                      Icon(Icons.chevron_right, size: 18, color: NmTokens.orange600),
-                    ],
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '在线文件',
+                                style: NmTextStyles.bodyStrong.copyWith(
+                                  color: c.inkPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '从已同步文件中选择参考资料',
+                                style: NmTextStyles.caption.copyWith(
+                                  color: c.inkMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, size: 18, color: c.brand),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

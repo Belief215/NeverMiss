@@ -154,12 +154,12 @@ NeverMiss 的核心价值是把嘈杂的群聊提炼成清晰的待办、文件�
 
 | 页面 | 现有核心问题（旧 H5 遗留） | 新设计系统统一方案 | 落地阶段 |
 |---|---|---|---|
-| **1. 首页（每日简报）** | 48×48 无交互渐变装饰方块；厚重蓝紫渐变+光斑 AI 总结卡（白字难读）；4px 粗边框任务卡；四色随机彩虹文件卡；无框浮动月历 | 统一 `NmPageHeader` + 右侧紧凑日期徽章；三列等宽数字 `TODAY / WORKSPACE` 信号白卡；白底顶细强调条高可读 AI 每日总结卡；内嵌 3px 语义竖条精致任务卡；`NmCard` 包裹的居中圆形「今日」月历；去彩虹统一白底文件卡 | **M4-1 样板页（已落地）** |
-| **2. AI 洞察** | 纯紫实底（`#7E22CE`）信号板视觉过重；4 色渐变图标块；分段筛选与说明卡蓝紫割裂 | 信号板改纯白抬升卡 + 钴蓝/轻强调指标；统一 `NmPageHeader`、`NmSectionHeader` 与 `NmBadge`；分段筛选采用品牌主色；保留展开推理与底部操作条结构 | M4 后续逐页落地 |
-| **3. 历史记录** | 硬编码 `#C7D2FE` 边框浅靛 Hero 卡；手写页头与筛选下划线色相独立 | Memory Index 改用统一信号卡 + `NmPageHeader`；模式切换、搜索基线与筛选态统一走品牌主色；保留扁平列表行与时间轴回顾结构 | M4 后续逐页落地 |
-| **4. 群聊来源** | 纯绿实底健康卡 + 圆形深绿环；卡片 `8px` 圆角与全站 `16px` 割裂；手写 `_stateCard`（`14px` 圆角）；独立绿色 `0.8x` 开关 | 健康卡改统一信号卡（保留 900ms 数字跳动与接收率语义绿点）；群组卡统一 `NmCard` 规范；平台徽章保留 `PlatformConfigs` 品牌色；开关与空/错态复用全局主题与 `NmStateView` | M4 后续逐页落地 |
-| **5. 专属助理** | 橙色页头与主按钮；加载/错误态使用裸文本；悬浮输入栏阴影独立定义 | 统一 `NmPageHeader` 与品牌主色 CTA；空态/错误态接入 `NmStateView`；保留 Notion 风格悬浮胶囊输入栏并改用 `surfaceElevated` + `shadowFloating` | M4 后续逐页落地 |
-| **6. 设置** | 深黑账号卡 + 橙色 Owner 徽章 + 蓝色底部说明卡三重色系打架；独立手写黑色 Switch；无 `NmPageHeader` | 统一 `NmPageHeader`；账号卡收敛为高质感中性卡片；面板改用 `NmSectionHeader` + 分组白卡或统一发丝分隔线；开关统一走 `SwitchTheme`；退出账号保持克制危险红 | M4 后续逐页落地 |
+| **1. 首页（每日简报）** | 48×48 无交互渐变装饰方块；厚重蓝紫渐变+光斑 AI 总结卡（白字难读）；4px 粗边框任务卡；四色随机彩虹文件卡；无框浮动月历 | 统一 `NmPageHeader` + 右侧紧凑日期徽章；三列等宽数字 `TODAY / WORKSPACE` 信号白卡；白底顶细强调条高可读 AI 每日总结卡；内嵌 3px 语义竖条精致任务卡；`NmCard` 包裹的居中圆形「今日」月历；去彩虹统一白底文件卡；**M4-2a 补齐下拉刷新、左滑互斥与 `TimelineSheet` 窗口规范** | **M4-1 + M4-2a（已落地）** |
+| **2. AI 洞察** | 纯紫实底（`#7E22CE`）信号板视觉过重；4 色渐变图标块；分段筛选与说明卡蓝紫割裂 | 信号板改纯白抬升卡 + 顶部 3px 钴蓝细强调条（保留三项 `NmAnimatedNumber` 动画）；统一 `NmPageHeader`、`NmSectionHeader` 与 `NmBadge`；分段筛选采用品牌主色；洞察卡新增左滑快捷标记处理；`InsightDetailSheet` 纳入 `NmBottomSheet` 统一窗口规范 | **M4-2a（已落地）** |
+| **3. 历史记录** | 硬编码 `#C7D2FE` 边框浅靛 Hero 卡；手写页头与筛选下划线色相独立 | Memory Index 改用统一信号卡 + `NmPageHeader`；模式切换、搜索基线与筛选态统一走品牌主色；保留扁平列表行与时间轴回顾结构 | M4-2b |
+| **4. 群聊来源** | 纯绿实底健康卡 + 圆形深绿环；卡片 `8px` 圆角与全站 `16px` 割裂；手写 `_stateCard`（`14px` 圆角）；独立绿色 `0.8x` 开关 | 健康卡改统一信号卡（保留 900ms 数字跳动与接收率语义绿点）；群组卡统一 `NmCard` 规范；平台徽章保留 `PlatformConfigs` 品牌色；开关与空/错态复用全局主题与 `NmStateView` | M4-2b |
+| **5. 专属助理** | 橙色页头与主按钮；加载/错误态使用裸文本；悬浮输入栏阴影独立定义；子抽屉与弹窗未走统一规范 | 统一 `NmPageHeader` 与品牌钴蓝 CTA；列表支持下拉刷新与 `NmStateView`；保留长按上下文菜单（重命名改走 `NmDialog.prompt`）；聊天全屏抽屉 / 会话列表 / 参考文件选择器 / 工具与来源详情抽屉全部统一至 `NmBottomSheet` + 品牌钴蓝 + 侧滑返回 | **M4-2a（已落地）** |
+| **6. 设置** | 深黑账号卡 + 橙色 Owner 徽章 + 蓝色底部说明卡三重色系打架；独立手写黑色 Switch；无 `NmPageHeader` | 统一 `NmPageHeader`；账号卡收敛为高质感中性卡片；面板改用 `NmSectionHeader` + 分组白卡或统一发丝分隔线；开关统一走 `SwitchTheme`；退出账号保持克制危险红 | M4-2b |
 
 ---
 
@@ -183,4 +183,58 @@ NeverMiss 的核心价值是把嘈杂的群聊提炼成清晰的待办、文件�
 ### 滚动区（工作日程表月历 · 今日收集的文件 · AI 智能驱动说明卡 · 底部导航栏）
 
 ![M4-1 首页滚动区真机前后对比](./design-system-preview/home_before_after_bottom.png)
+
+---
+
+## 9. 滑动手势体验规范（M4-2a 落地）
+
+定义于 [`lib/ui/nm_gestures.dart`](./lib/ui/nm_gestures.dart) 与 [`lib/ui/nm_swipe_action.dart`](./lib/ui/nm_swipe_action.dart)：
+
+| 手势能力 | 实现组件 / 常量 | 规范标准 |
+|---|---|---|
+| **滚动惯性与回弹** | `NmScrollPhysics.bouncing` / `bouncingAlwaysScrollable` | 全站列表与抽屉统一采用快速减速弹性回弹（`BouncingScrollPhysics(decelerationRate: fast)`），消除硬边缘光晕；支持下拉刷新的页面配 `AlwaysScrollableScrollPhysics`，内容不足一屏亦可自然弹性下拉 |
+| **下拉刷新** | `NmPage(onRefresh: ...)` / `NmRefreshIndicator` | 首页、AI 洞察、助理会话列表统一接入，品牌钴蓝指示器 + 纯白底 + 触发时 `HapticFeedback.selectionClick()` |
+| **滑动快捷操作** | `NmSwipeAction` + `NmSwipeGroupController` | 适用于非破坏性快捷处理（首页任务完成、洞察归档）：支持速度甩动吸附（`vx <= -280` 展开、`vx >= 280` 关闭）、同组互斥收起、展开态轻点卡片优先收起、轻触觉反馈；**破坏性操作（助理会话删除）仍坚持长按 `NmContextMenu` 防误触** |
+| **侧滑返回** | `NmEdgeSwipeBack` | 统一挂载于二级全屏/详情抽屉，仅响应左边缘 `0..28px` 起始向右拖；跟手位移 + 轻微降透明，拖过 `28%` 屏宽或右甩 `>= 360px/s` 关闭弹层，否则 `200ms` 标准曲线弹性回弹，并完整兼容系统返回键 |
+
+### 手势冲突裁决规则
+
+1. **垂直滚动 vs 下拉刷新**：仅当滚动位置处于顶部（`scrollOffset <= 0`）且向下拉时触发刷新。
+2. **垂直滚动 vs 列表左滑操作**：由 Flutter Gesture Arena 按水平/垂直主轴分离；关闭态向右拖动直接归零不抢手势。
+3. **卡片左滑 / 横向画廊 vs 左边缘侧滑返回**：`NmEdgeSwipeBack` 严格限制在屏幕最左 `28px` 热区且仅响应右滑位移，不与内容区左滑或横向滚动冲突。
+4. **流式聊天滚动 vs 自动跟随**：`ChatSheet` 保留用户向上触摸即立刻暂停自动跟随（`_following = false`），向下滑回底部或点击「最新内容」恢复跟随。
+
+---
+
+## 10. 窗口与弹层规范（M4-2a 落地）
+
+定义于 [`lib/ui/nm_bottom_sheet.dart`](./lib/ui/nm_bottom_sheet.dart)、[`lib/ui/nm_dialog.dart`](./lib/ui/nm_dialog.dart) 与 [`lib/ui/nm_context_menu.dart`](./lib/ui/nm_context_menu.dart)：
+
+| 窗口层级 | 组件 | 圆角 | 遮罩 (`barrierColor`) | 进出动画 | 安全区与键盘避让 |
+|---|---|---|---|---|---|
+| **Layer 1：固定/全屏抽屉** | `NmBottomSheet.show` | 顶部 `24px` (`sheetTopRadius`) | `NmTokens.scrim` (`rgba(15,23,42,0.45)`) | `280ms` `easeStandard` 进 / `220ms` `easeInCubic` 出 | 打开前读取 `topInset` 严守状态栏下沿；无补间 `Padding(bottom: viewInsets.bottom)` 即时避让键盘；底部由 `SafeArea(top: false)` 避让手势条；支持左边缘侧滑返回 |
+| **Layer 1：紧凑自适应抽屉** | `NmBottomSheet.showCompact` | 顶部 `24px` | `NmTokens.scrim` | 同上 | 自适应内容高度并自动钳制在状态栏与键盘之间，替代所有裸 `showModalBottomSheet` |
+| **Layer 1：两段吸附抽屉** | `NmBottomSheet.showDraggable` | 顶部 `24px` | `NmTokens.scrim` | 同上 | 半屏/全屏两段吸附（如日程时间线 `0.65 ↔ 0.92`），顶部严守 `topInset`，支持左边缘侧滑返回 |
+| **Layer 2：居中模态弹窗** | `NmDialog.show` / `NmDialog.prompt` | `20px` (`dialogRadius`) | `NmTokens.scrim` | `220ms` 淡入 + `0.94→1.0` 缩放 (`easeStandard`) | 外层 `SafeArea` + `viewInsets.bottom` 自动避让键盘，超长内容可滚动，最大宽 `360px` |
+| **Layer 3：触点菜单** | `NmContextMenu.show` | `16px` (`radiusLg`) | 透明遮罩 | `120ms` 触点淡入微缩放 | 贴合手指触点并自动翻转防止贴边溢出 |
+
+- 所有底部抽屉统一使用 `NmSheetDragHandle`（36×4 居中胶囊）与 `NmSheetHeader`（左标题/副标题 + 右 44×44 关闭热区），禁止在子内容重复绘制第二条拖拽条。
+
+---
+
+## 11. M4-2a 核心页、手势与窗口实机验收序列（RMX5060）
+
+### AI 洞察改造前后对比
+
+![M4-2a AI 洞察真机前后对比](./design-system-preview/m4_2a_insights_before_after.png)
+
+### 手势与底部抽屉体系（时间线吸附抽屉 · 洞察左滑操作 · 场景还原 78% · 紧凑工具抽屉）
+
+![M4-2a 手势与抽屉序列](./design-system-preview/m4_2a_gestures_and_sheets.png)
+
+### 专属助理与窗口/键盘避让序列（会话分组卡 · 长按菜单 · 重命名弹窗 · 全屏聊天与键盘避让）
+
+![M4-2a 专属助理与窗口序列](./design-system-preview/m4_2a_assistant_and_windows.png)
+
+
 
