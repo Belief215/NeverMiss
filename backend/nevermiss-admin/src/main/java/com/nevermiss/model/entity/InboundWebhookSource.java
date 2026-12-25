@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.ToString;
 
 import java.time.LocalDateTime;
 
@@ -13,6 +14,7 @@ import java.time.LocalDateTime;
  * 通用入站 Webhook 消息源配置实体（对应 {@code inbound_webhook_source}）。
  */
 @Data
+@ToString(exclude = {"activeSecret", "previousSecret"})
 @TableName("inbound_webhook_source")
 public class InboundWebhookSource {
 

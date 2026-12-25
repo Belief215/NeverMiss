@@ -17,6 +17,8 @@ import java.util.List;
 @RequestMapping("/api/admin/ai/dlq")
 public class AiBatchDlqController {
 
+    private static final int MAX_PAGE_SIZE = 100;
+
     @Autowired
     private AiBatchService aiBatchService;
 
@@ -25,7 +27,9 @@ public class AiBatchDlqController {
     public Result<List<AiBatch>> listDeadLetters(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        List<AiBatch> list = aiBatchService.listDeadLetters(page, size);
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+        List<AiBatch> list = aiBatchService.listDeadLetters(safePage, safeSize);
         return Result.success(list);
     }
 
