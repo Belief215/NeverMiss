@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../models/nm_models.dart';
 import '../../ui/nm_markdown.dart';
+import '../../ui/nm_theme.dart';
 import '../../ui/nm_tokens.dart';
 import 'chat_models.dart';
 
@@ -124,8 +125,11 @@ class ChatTurnView extends StatelessWidget {
               border: Border.all(color: NmTokens.borderSoft),
               borderRadius: BorderRadius.circular(NmTokens.radiusSm),
             ),
-            child: const Icon(Icons.description_outlined,
-                size: 19, color: NmTokens.orange700),
+            child: const Icon(
+              Icons.description_outlined,
+              size: 18,
+              color: NmTokens.primary,
+            ),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -158,25 +162,21 @@ class ChatTurnView extends StatelessWidget {
   }
 
   Widget _assistantAnswer(BuildContext context) {
+    final c = context.nmColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // H5 `.answer-heading`：助理标识行
-        const Row(
+        Row(
           children: [
-            Icon(Icons.chat_bubble_outline, size: 19, color: NmTokens.orange600),
-            SizedBox(width: 8),
+            Icon(Icons.auto_awesome, size: 17, color: c.brand),
+            const SizedBox(width: NmSpace.xs),
             Text(
               'NeverMiss',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: NmTokens.textSecondary,
-              ),
+              style: NmTextStyles.label.copyWith(color: c.inkSecondary),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: NmSpace.sm),
         if (turn.thinking != null) _reasoning(turn.thinking!),
         if (turn.tools.isNotEmpty) _tools(turn.tools),
         if (turn.error != null) _error(turn.error!),

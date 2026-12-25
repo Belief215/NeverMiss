@@ -1,32 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'nm_tokens.dart';
 
-/// 左滑操作手势。复刻 H5 `composables/useSwipeAction.ts`。
+/// 列表左滑快捷操作协调器：同一列表内滑开新条目时自动收起先前已展开的条目。
+typedef NmSwipeGroupController = ValueNotifier<Object?>;
+
+/// 左滑快捷操作手势容器。
 ///
-/// **为什么要抽成组件**：H5 里同一套手势在首页任务、群聊会话、助理会话三处
-/// 各写过一遍，阈值与阻尼逐渐分叉（-84 / -84 / -80）。抽出后差异做成参数，
-/// 逻辑只保留一份。Flutter 侧同样如此——后续群聊与助理页要复用它。
-///
-/// 手势语义（逐条对齐 H5）：
-/// - 只能向左滑（向右拖不出容器，位移钳到 0）。
-/// - 超过阈值后，`withResistance` 为 true 时按 20% 继续增长（"拉到头"的手感）；
-///   首页用 `withResistance: false`，直接钳在阈值。
-/// - **已打开时改用"关闭拖拽"**：只允许回拉到 0，不允许继续左移。
-///   `strictEquality` 决定"是否已打开"的判定用严格相等还是 `<=`。
-/// - 松手后：滑过阈值的一半以上即吸附到打开态，否则回弹关闭。
-///
-/// 操作区在右侧固定 80px 宽（H5 `.swipe-action`）。
+/// 升级 M4-2a 手势规范：
+/// - 仅响应左向水平拖动，向右拖不出容器，垂直滚动仍由父级 `Scrollable` 顺畅接管；
+/// - 支持快速左甩（`vx < -280`）直接吸附展开、快速右甩（`vx > 280`）直接回弹关闭；
+/// - 支持 [groupController] + [itemKey] 同组互斥收起；
+/// - 展开状态下轻点卡片优先平滑收起，避免误触穿透；
+/// - 展开与触发操作时提供轻触觉反馈。
 class NmSwipeAction extends StatefulWidget {
   const NmSwipeAction({
     super.key,
     required this.child,
     required this.actionLabel,
     this.actionColor = NmTokens.green500,
+    this.actionIcon,
     this.onAction,
     this.threshold = -80,
     this.withResistance = false,
     this.strictEquality = true,
+    this.radius = NmTokens.radiusMd,
+    this.groupController,
+    this.itemKey,
   });
 
   final Widget child;
@@ -34,6 +35,7 @@ class NmSwipeAction extends StatefulWidget {
   /// 操作区文案，例如「标记已处理」。
   final String actionLabel;
   final Color actionColor;
+  final IconData? actionIcon;
 
   /// 点击操作区时触发。
   final VoidCallback? onAction;
@@ -47,46 +49,99 @@ class NmSwipeAction extends StatefulWidget {
   /// "已打开"的判定是否用严格相等。
   final bool strictEquality;
 
+  final double radius;
+
+  /// 可选同组互斥控制器：其他条目展开时自动收起本条目。
+  final NmSwipeGroupController? groupController;
+
+  /// 本条目在 [groupController] 中的唯一标识。
+  final Object? itemKey;
+
   @override
   State<NmSwipeAction> createState() => _NmSwipeActionState();
 }
 
 class _NmSwipeActionState extends State<NmSwipeAction> {
-  /// 当前位移（<= 0）。
   double _offset = 0;
+  double _startOffset = 0;
   double _startX = 0;
   bool _dragging = false;
 
-  /// H5 `.swipe-action` 宽度 80px。
-  static const double _actionWidth = 80;
+  static const double _actionWidth = 84;
+  static const double _flingVelocity = 280;
 
   bool get _isOpen => widget.strictEquality
       ? _offset == widget.threshold
       : _offset <= widget.threshold;
 
+  @override
+  void initState() {
+    super.initState();
+    widget.groupController?.addListener(_onGroupChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant NmSwipeAction oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.groupController != widget.groupController) {
+      oldWidget.groupController?.removeListener(_onGroupChanged);
+      widget.groupController?.addListener(_onGroupChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.groupController?.removeListener(_onGroupChanged);
+    super.dispose();
+  }
+
+  void _onGroupChanged() {
+    final active = widget.groupController?.value;
+    if (active != widget.itemKey && _offset != 0 && mounted) {
+      setState(() => _offset = 0);
+    }
+  }
+
+  void _close() {
+    if (_offset != 0) {
+      setState(() => _offset = 0);
+    }
+    if (widget.groupController?.value == widget.itemKey) {
+      widget.groupController?.value = null;
+    }
+  }
+
   void _onDragStart(DragStartDetails d) {
     _startX = d.globalPosition.dx;
+    _startOffset = _offset;
     setState(() => _dragging = true);
   }
 
   void _onDragUpdate(DragUpdateDetails d) {
     final deltaX = d.globalPosition.dx - _startX;
     setState(() {
-      // 已打开时改判为"关闭拖拽"：只允许回拉到 0。
-      if (_isOpen) {
-        if (deltaX > 0) {
-          _offset = (_offset + deltaX).clamp(widget.threshold, 0.0);
+      if (_startOffset < 0) {
+        final next = _startOffset + deltaX;
+        if (next >= 0) {
+          _offset = 0;
           return;
         }
+        if (next < widget.threshold) {
+          _offset = widget.withResistance
+              ? widget.threshold + (next - widget.threshold) * 0.2
+              : widget.threshold;
+          return;
+        }
+        _offset = next;
+        return;
       }
-      // 正向位移不允许。
+
       if (deltaX > 0) {
         _offset = 0;
         return;
       }
       if (deltaX < widget.threshold) {
         _offset = widget.withResistance
-            // 阻尼：超出阈值后按 20% 继续增长。
             ? widget.threshold + (deltaX - widget.threshold) * 0.2
             : widget.threshold;
         return;
@@ -96,9 +151,35 @@ class _NmSwipeActionState extends State<NmSwipeAction> {
   }
 
   void _onDragEnd(DragEndDetails d) {
+    final vx = d.velocity.pixelsPerSecond.dx;
+    final bool open;
+    if (vx <= -_flingVelocity) {
+      open = true;
+    } else if (vx >= _flingVelocity) {
+      open = false;
+    } else {
+      open = _offset < widget.threshold / 2;
+    }
+
+    final wasOpen = _isOpen;
     setState(() {
       _dragging = false;
-      // 滑过阈值一半即吸附打开（H5 `onTouchEnd` 的同一判定）。
+      _offset = open ? widget.threshold : 0;
+    });
+
+    if (open) {
+      if (!wasOpen) HapticFeedback.lightImpact();
+      if (widget.groupController != null && widget.itemKey != null) {
+        widget.groupController!.value = widget.itemKey;
+      }
+    } else if (widget.groupController?.value == widget.itemKey) {
+      widget.groupController?.value = null;
+    }
+  }
+
+  void _onDragCancel() {
+    setState(() {
+      _dragging = false;
       _offset = _offset < widget.threshold / 2 ? widget.threshold : 0;
     });
   }
@@ -106,10 +187,9 @@ class _NmSwipeActionState extends State<NmSwipeAction> {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+      borderRadius: BorderRadius.circular(widget.radius),
       child: Stack(
         children: [
-          // 操作区固定在右侧，被上层内容遮住，左滑后露出。
           Positioned(
             right: 0,
             top: 0,
@@ -117,38 +197,61 @@ class _NmSwipeActionState extends State<NmSwipeAction> {
             width: _actionWidth,
             child: Material(
               color: widget.actionColor,
-              borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+              borderRadius: BorderRadius.circular(widget.radius),
               child: InkWell(
                 onTap: widget.onAction == null
                     ? null
                     : () {
-                        setState(() => _offset = 0);
+                        HapticFeedback.lightImpact();
+                        _close();
                         widget.onAction!();
                       },
-                child: Center(
-                  child: Text(
-                    widget.actionLabel,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: NmTokens.textInverse,
-                    ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: NmSpace.xs),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (widget.actionIcon != null) ...[
+                        Icon(
+                          widget.actionIcon,
+                          size: 18,
+                          color: NmTokens.textInverse,
+                        ),
+                        const SizedBox(height: 3),
+                      ],
+                      Text(
+                        widget.actionLabel,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: NmTokens.textInverse,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-          GestureDetector(
-            onHorizontalDragStart: _onDragStart,
-            onHorizontalDragUpdate: _onDragUpdate,
-            onHorizontalDragEnd: _onDragEnd,
-            child: AnimatedContainer(
-              // H5: transition 'transform 0.3s ease'，拖拽中不加过渡。
-              duration: _dragging ? Duration.zero : NmTokens.motionBase,
-              curve: Curves.easeOut,
-              transform: Matrix4.translationValues(_offset, 0, 0),
-              child: widget.child,
+          // AnimatedContainer 放外层使 transform 同步偏移 GestureDetector 命中区，
+          // 露出右侧操作区后点击操作按钮不会被卡片热区拦截。
+          AnimatedContainer(
+            duration: _dragging ? Duration.zero : NmTokens.motionFast,
+            curve: NmTokens.easeStandard,
+            transform: Matrix4.translationValues(_offset, 0, 0),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _offset < 0 ? _close : null,
+              onHorizontalDragStart: _onDragStart,
+              onHorizontalDragUpdate: _onDragUpdate,
+              onHorizontalDragEnd: _onDragEnd,
+              onHorizontalDragCancel: _onDragCancel,
+              child: AbsorbPointer(
+                absorbing: _offset < 0,
+                child: widget.child,
+              ),
             ),
           ),
         ],

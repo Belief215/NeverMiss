@@ -30,7 +30,7 @@ extension _ChatTurnBlocks on ChatTurnView {
                       width: 6,
                       height: 6,
                       decoration: const BoxDecoration(
-                        color: NmTokens.orange600,
+                        color: NmTokens.primary,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -93,7 +93,7 @@ extension _ChatTurnBlocks on ChatTurnView {
                     size: 14,
                     color: tool.toolStatus == ToolStatus.failed
                         ? NmTokens.red600
-                        : NmTokens.orange700,
+                        : NmTokens.primary,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -276,7 +276,7 @@ class _PulseDot extends StatelessWidget {
         width: 6,
         height: 6,
         decoration: const BoxDecoration(
-          color: NmTokens.orange600,
+          color: NmTokens.primary,
           shape: BoxShape.circle,
         ),
       ),

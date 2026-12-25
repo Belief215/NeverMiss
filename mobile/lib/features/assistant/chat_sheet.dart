@@ -16,8 +16,10 @@ import '../../core/preferences_store.dart';
 import '../../models/nm_models.dart';
 import '../../core/sse.dart'
     show TextDelta, ThinkingDelta, ToolCallEvent, DocumentProposalEvent, DoneEvent, ErrorEvent;
+import '../../ui/nm_bottom_sheet.dart';
 import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
+import '../../ui/nm_widgets.dart';
 import 'chat_models.dart';
 import 'chat_turn_view.dart';
 import 'conversation_list.dart';
@@ -277,23 +279,26 @@ class _ChatSheetState extends State<ChatSheet> {
     );
   }
 
-  /// H5 `.chat-header`：历史 / 标题 / 新建。
+  /// 聊天抽屉顶栏：历史 / 标题与状态 / 新建。
   Widget _header(BuildContext context) {
+    final c = context.nmColors;
     return Column(
       children: [
-        // 拖拽条不在这里画——它属于 NmBottomSheet 外壳，重复会出现两条。
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+          padding: const EdgeInsets.fromLTRB(NmSpace.xs, 2, NmSpace.xs, NmSpace.xs),
           child: Row(
             children: [
               IconButton(
                 onPressed: widget.onOpenHistory == null
                     ? null
                     : () => widget.onOpenHistory!(context),
-                icon: const Icon(Icons.history, size: 21),
-                color: NmTokens.textSecondary,
+                icon: const Icon(Icons.history_rounded, size: 21),
+                color: c.inkSecondary,
                 tooltip: '历史对话',
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                constraints: const BoxConstraints(
+                  minWidth: NmTokens.touchTarget,
+                  minHeight: NmTokens.touchTarget,
+                ),
               ),
               Expanded(
                 child: Column(
@@ -302,31 +307,35 @@ class _ChatSheetState extends State<ChatSheet> {
                       _title.isEmpty ? '专属助理' : _title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: NmTokens.textPrimary,
+                      style: NmTextStyles.sectionTitle.copyWith(
+                        color: c.inkPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _streaming ? '正在回答' : 'NeverMiss',
-                      style: const TextStyle(fontSize: 11, color: NmTokens.textMuted),
+                      _streaming ? '正在回答…' : 'NeverMiss',
+                      style: NmTextStyles.micro.copyWith(
+                        letterSpacing: 0,
+                        color: _streaming ? c.brand : c.inkMuted,
+                      ),
                     ),
                   ],
                 ),
               ),
               IconButton(
                 onPressed: _startNew,
-                icon: const Icon(Icons.add, size: 22),
-                color: NmTokens.orange600,
+                icon: const Icon(Icons.add_rounded, size: 22),
+                color: c.brand,
                 tooltip: '新建对话',
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                constraints: const BoxConstraints(
+                  minWidth: NmTokens.touchTarget,
+                  minHeight: NmTokens.touchTarget,
+                ),
               ),
             ],
           ),
         ),
-        const Divider(height: 1, color: NmTokens.borderLight),
+        Divider(height: 1, color: c.divider),
       ],
     );
   }

@@ -3,16 +3,21 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'nm_gestures.dart';
 import 'nm_theme.dart';
 import 'nm_tokens.dart';
 
 /// 页面容器。内容列上限 480px 居中，左右内边距 16px，底部避让底栏。
+///
+/// 传入 [onRefresh] 时自动启用统一下拉刷新（[NmRefreshIndicator]）与
+/// 始终可弹性回弹的滚动物理效果（[NmScrollPhysics.bouncingAlwaysScrollable]）。
 class NmPage extends StatelessWidget {
   const NmPage({
     super.key,
     required this.child,
     this.center = false,
     this.scrollable = true,
+    this.onRefresh,
   });
 
   final Widget child;
@@ -20,6 +25,9 @@ class NmPage extends StatelessWidget {
   /// 垂直居中（登录页使用）。
   final bool center;
   final bool scrollable;
+
+  /// 下拉刷新回调；仅在 [scrollable] 为 true 时包裹 [NmRefreshIndicator]。
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -42,12 +50,18 @@ class NmPage extends StatelessWidget {
     }
 
     // Material 祖先由本组件自行提供，不要求调用方套 Scaffold（登录页无 Scaffold）。
-    final body = scrollable
+    Widget body = scrollable
         ? SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
+            physics: onRefresh != null
+                ? NmScrollPhysics.bouncingAlwaysScrollable
+                : NmScrollPhysics.bouncing,
             child: content,
           )
         : content;
+
+    if (scrollable && onRefresh != null) {
+      body = NmRefreshIndicator(onRefresh: onRefresh!, child: body);
+    }
 
     return Material(
       color: c.surfaceCanvas,

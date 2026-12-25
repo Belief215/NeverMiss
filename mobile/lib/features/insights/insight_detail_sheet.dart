@@ -3,21 +3,14 @@ import 'package:flutter/material.dart';
 import '../../api/home_api.dart';
 import '../../core/nm_client.dart';
 import '../../models/nm_models.dart';
+import '../../ui/nm_bottom_sheet.dart';
 import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
+import '../../ui/nm_widgets.dart';
 
-/// 洞察详情抽屉（场景还原）。对应 H5 `AIInsightsCenter.vue` 的抽屉部分。
+/// 洞察详情抽屉（场景还原，M4-2a：纳入 `NmBottomSheet` 统一窗口与侧滑返回规范）。
 ///
-/// H5 的定位是**沉浸式还原剧场**：把该洞察的来源消息按**聊天气泡**呈现，
-/// 让用户看到"当时群里到底说了什么"。因此这里是聊天界面而不是卡片列表：
-/// - 75vh 高、2xl 圆角、浅灰底、白色头部；
-/// - 他人消息左对齐（灰色方块头像 + 发送者名 + 白气泡），
-///   自己消息右对齐（蓝底气泡 + 「我」头像）；
-/// - 顶部「原文上下文」标签；
-/// - 每条消息错峰入场（80ms）。
-///
-/// 原文上下文按需调用 `/insight/tasks/{id}/context`——不在列表接口里，
-/// 也不该塞进去。
+/// 按需调用 `/insight/tasks/{id}/context`，以克制现代聊天气泡还原来源上下文。
 class InsightDetailSheet extends StatefulWidget {
   const InsightDetailSheet({
     super.key,
@@ -33,13 +26,11 @@ class InsightDetailSheet extends StatefulWidget {
     required NmClient client,
     required ExtractedItem insight,
   }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      // H5 遮罩：rgba(17,24,39,0.6) + blur(5px)。
-      barrierColor: const Color(0x99111827),
-      builder: (_) => InsightDetailSheet(client: client, insight: insight),
+    return NmBottomSheet.show<void>(
+      context,
+      heightFactor: 0.78,
+      backgroundColor: context.nmColors.surfaceCanvas,
+      child: InsightDetailSheet(client: client, insight: insight),
     );
   }
 
@@ -90,60 +81,17 @@ class _InsightDetailSheetState extends State<InsightDetailSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      // H5：抽屉高 75vh。
-      height: MediaQuery.of(context).size.height * 0.75,
-      decoration: const BoxDecoration(
-        color: NmTokens.bgSoft,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(NmTokens.radius2xl)),
-      ),
-      child: Column(
-        children: [
-          _header(),
-          Expanded(child: _body()),
-        ],
-      ),
-    );
-  }
-
-  /// H5 `.drawer-header`：白底、标题「场景还原: 群名」、右侧圆形关闭。
-  Widget _header() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: const BoxDecoration(
-        color: NmTokens.bgCard,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(NmTokens.radius2xl)),
-        border: Border(bottom: BorderSide(color: NmTokens.borderLight)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              '场景还原: ${widget.insight.groupName.isEmpty ? '未知群聊' : widget.insight.groupName}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: NmTokens.textPrimary,
-              ),
-            ),
-          ),
-          GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: NmTokens.bgSoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.close, size: 14, color: NmTokens.textMuted),
-            ),
-          ),
-        ],
-      ),
+    final groupName = widget.insight.groupName.isEmpty
+        ? '未知群聊'
+        : widget.insight.groupName;
+    return Column(
+      children: [
+        NmSheetHeader(
+          title: '场景还原',
+          subtitle: groupName,
+        ),
+        Expanded(child: _body()),
+      ],
     );
   }
 
@@ -167,56 +115,52 @@ class _InsightDetailSheetState extends State<InsightDetailSheet> {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // H5 `.time-divider`：灰底白字小标签。
-        Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: NmTokens.textPlaceholder,
-              borderRadius: BorderRadius.circular(NmTokens.radiusXs),
-            ),
-            child: const Text(
-              '原文上下文',
-              style: TextStyle(fontSize: 11, color: NmTokens.textInverse),
+    return SafeArea(
+      top: false,
+      child: ListView(
+        physics: NmScrollPhysics.bouncing,
+        padding: const EdgeInsets.all(NmSpace.md),
+        children: [
+          const Center(
+            child: NmBadge(
+              label: '原文上下文',
+              tone: NmBadgeTone.neutral,
+              compact: true,
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        for (var i = 0; i < _messages.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: _messageRow(_messages[i]),
-          ),
-        const SizedBox(height: 14),
-      ],
+          const SizedBox(height: NmSpace.md),
+          for (var i = 0; i < _messages.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: NmSpace.md),
+              child: _messageRow(_messages[i]),
+            ),
+          const SizedBox(height: NmSpace.sm),
+        ],
+      ),
     );
   }
 
-  /// H5 `.msg-row`：他人左、自己右，头像 36×36 方块。
   Widget _messageRow(Map<String, dynamic> msg) {
-    // 字段名与后端 `InsightContextMessageVO` 及 H5 `mapContextMessage` 一致。
+    final c = context.nmColors;
     final sender = '${msg['senderName'] ?? msg['senderOpenId'] ?? '群聊成员'}';
     final content = '${msg['content'] ?? msg['fileName'] ?? '[消息]'}';
     final isMe = msg['isMe'] == true;
     final initial = sender.isEmpty ? '群' : sender.substring(0, 1);
 
     final avatar = Container(
-      width: 36,
-      height: 36,
+      width: 34,
+      height: 34,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isMe ? NmTokens.primary : NmTokens.textPlaceholder,
+        color: isMe ? c.brand : c.surfaceSubtle,
         borderRadius: BorderRadius.circular(NmTokens.radiusSm),
+        border: isMe ? null : Border.all(color: c.borderHairline),
       ),
       child: Text(
         isMe ? '我' : initial,
-        style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-          color: NmTokens.textInverse,
+        style: NmTextStyles.label.copyWith(
+          fontSize: 13,
+          color: isMe ? c.inkInverse : c.inkSecondary,
         ),
       ),
     );
@@ -229,36 +173,36 @@ class _InsightDetailSheetState extends State<InsightDetailSheet> {
             padding: const EdgeInsets.only(left: 2, bottom: 4),
             child: Text(
               sender,
-              style: const TextStyle(fontSize: 11, color: NmTokens.textMuted),
+              style: NmTextStyles.caption.copyWith(
+                fontSize: 11,
+                color: c.inkMuted,
+              ),
             ),
           ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            // 自己：浅蓝底 + 深蓝字；他人：白底 + 主色字。
-            color: isMe ? NmTokens.blue50 : NmTokens.bgCard,
+            color: isMe ? c.brandSoft : c.surfaceCard,
+            border: Border.all(color: isMe ? c.brandBorder : c.borderHairline),
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(isMe ? NmTokens.radiusMd : NmTokens.radiusXs),
               topRight: Radius.circular(isMe ? NmTokens.radiusXs : NmTokens.radiusMd),
               bottomLeft: const Radius.circular(NmTokens.radiusMd),
               bottomRight: const Radius.circular(NmTokens.radiusMd),
             ),
-            boxShadow: NmTokens.shadowCard,
+            boxShadow: NmTokens.shadowSubtle,
           ),
           child: Text(
             content,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.5,
-              color: isMe ? NmTokens.primaryStrong : NmTokens.textPrimary,
+            style: NmTextStyles.body.copyWith(
+              height: 1.55,
+              color: isMe ? c.brandStrong : c.inkPrimary,
             ),
           ),
         ),
       ],
     );
 
-    // H5 `.msg-body` 最大宽度 70%；这里用 78% 的 FractionallySizedBox 近似，
-    // 因为 Flutter 侧还要容纳头像与间距。
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,

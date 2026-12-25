@@ -60,7 +60,16 @@ class _HomePageState extends State<HomePage> {
   List<ExtractedItem> _schedule = const [];
   int? _selectedDay;
 
+  /// 任务左滑快捷操作互斥控制器（滑开新项自动收起旧项）。
+  final NmSwipeGroupController _swipeGroup = NmSwipeGroupController(null);
+
   void _update(VoidCallback fn) => setState(fn);
+
+  @override
+  void dispose() {
+    _swipeGroup.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -333,6 +342,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return NmPage(
+      onRefresh: _loadAll,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

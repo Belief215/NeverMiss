@@ -9,21 +9,11 @@ import '../../ui/nm_bottom_sheet.dart';
 import '../../ui/nm_motion.dart';
 import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
+import '../../ui/nm_widgets.dart';
 
-/// 参考文件选择器。对应 H5 `ChatSheet/ReferenceFilePicker.vue`。
+/// 参考文件选择器（M4-2a：接入 `NmSheetHeader`、品牌钴蓝体系与 `NmScrollPhysics`）。
 ///
-/// H5 的规格（逐项对齐）：
-/// - **88dvh 全屏抽屉**（不是小弹窗），带拖拽条与标题区（主标题 + 副标题）；
-/// - 搜索基线 + **300ms 防抖**（分页接口，逐字符请求会产生竞态）；
-/// - 列表行：图标（助理生成用绿色 Sparkles，普通文件用主题色）、
-///   文件名、**来源**（助理生成 / 群名）、大小、上传时间、右侧勾选圈；
-/// - 加载中显示**骨架行**，失败与空态各自有独立文案；
-/// - 底部**计数栏**：左侧「已选择 N 个文件 / 尚未选择文件」，
-///   右侧按钮文案随状态变化——**有选中显示「使用 (N)」，未选中但已有引用
-///   显示「清除引用」，否则「使用」**。
-///
-/// 关键语义：**只有底部按钮才提交选择**。点击行仅切换本地勾选，
-/// 关闭时不留副作用——否则用户搜索一圈就会误改参考文件。
+/// 保持核心业务语义：300ms 搜索防抖、本地勾选无副作用、仅底部按钮提交选择。
 class ReferenceFilePicker extends StatefulWidget {
   const ReferenceFilePicker({
     super.key,
@@ -75,9 +65,9 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
   }
 
   void _onKeywordChanged(String value) {
-    // H5：300ms 防抖。搜索是分页接口，逐字符请求会产生大量无谓流量与竞态。
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), _search);
+    setState(() {});
   }
 
   Future<void> _search() async {
@@ -118,10 +108,8 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
     Navigator.of(context).pop(picked);
   }
 
-  /// H5 底部按钮的三态文案。
   String get _confirmLabel {
     if (_selected.isNotEmpty) return '使用 (${_selected.length})';
-    // 未选任何文件但之前已有引用 → 语义是「清除引用」。
     return '使用';
   }
 
@@ -136,69 +124,67 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
     );
   }
 
-  /// H5 `.picker-header`：主标题 + 副标题。
   Widget _header() {
+    final c = context.nmColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 2),
-          child: Text(
-            '选择参考文件',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-              color: NmTokens.textPrimary,
+        const NmSheetHeader(
+          title: '选择参考文件',
+          subtitle: '可见群聊与助理生成文件',
+          showDivider: false,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(NmSpace.md, 0, NmSpace.md, NmSpace.sm),
+          child: Container(
+            decoration: BoxDecoration(
+              color: c.surfaceSubtle,
+              borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+              border: Border.all(color: c.borderHairline),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: NmSpace.sm),
+                Icon(Icons.search_rounded, size: 18, color: c.inkMuted),
+                const SizedBox(width: NmSpace.xs),
+                Expanded(
+                  child: TextField(
+                    controller: _keywordController,
+                    onChanged: _onKeywordChanged,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _search(),
+                    style: TextStyle(fontSize: 14, color: c.inkPrimary),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                      hintText: '按文件名搜索',
+                      hintStyle: TextStyle(
+                        fontSize: 14,
+                        color: c.inkPlaceholder,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_keywordController.text.isNotEmpty)
+                  IconButton(
+                    onPressed: () {
+                      _keywordController.clear();
+                      setState(() {});
+                      _search();
+                    },
+                    icon: Icon(Icons.close_rounded, size: 16, color: c.inkMuted),
+                    tooltip: '清除搜索',
+                    constraints: const BoxConstraints(
+                      minWidth: NmTokens.touchTarget,
+                      minHeight: NmTokens.touchTarget,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 10),
-          child: Text(
-            '可见群聊与助理生成文件',
-            style: TextStyle(fontSize: 12, color: NmTokens.textMuted),
-          ),
-        ),
-        // H5 `.picker-search`：搜索基线，左侧图标 + 输入 + 清除。
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 20),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: NmTokens.borderLight)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.search, size: 17, color: NmTokens.textMuted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _keywordController,
-                  onChanged: _onKeywordChanged,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _search(),
-                  style: const TextStyle(fontSize: 14, color: NmTokens.textPrimary),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 12),
-                    hintText: '按文件名搜索',
-                    hintStyle: TextStyle(fontSize: 14, color: NmTokens.textPlaceholder),
-                  ),
-                ),
-              ),
-              if (_keywordController.text.isNotEmpty)
-                IconButton(
-                  onPressed: () {
-                    _keywordController.clear();
-                    _search();
-                  },
-                  icon: const Icon(Icons.close, size: 15, color: NmTokens.textMuted),
-                  tooltip: '清除搜索',
-                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
+        Divider(height: 1, color: c.divider),
       ],
     );
   }
@@ -225,12 +211,13 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
     }
 
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      physics: NmScrollPhysics.bouncing,
+      padding: const EdgeInsets.symmetric(horizontal: NmSpace.md),
       children: [
         for (final file in _files) _fileRow(file),
         if (_loading)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
+            padding: EdgeInsets.symmetric(vertical: NmSpace.md),
             child: Center(
               child: SizedBox(
                 width: 20,
@@ -239,15 +226,16 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
               ),
             ),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: NmSpace.sm),
       ],
     );
   }
 
-  /// 骨架行。对应 H5 `.picker-skeleton-row`。
   Widget _skeleton() {
+    final c = context.nmColors;
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      physics: NmScrollPhysics.bouncing,
+      padding: const EdgeInsets.symmetric(horizontal: NmSpace.md),
       children: [
         for (var i = 0; i < 4; i++)
           Padding(
@@ -256,14 +244,14 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
               child: Row(
                 children: [
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
-                      color: NmTokens.gray100,
-                      borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+                      color: c.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(NmTokens.radiusSm),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: NmSpace.sm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,16 +260,16 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
                           height: 14,
                           width: 180,
                           decoration: BoxDecoration(
-                            color: NmTokens.gray100,
+                            color: c.surfaceSubtle,
                             borderRadius: BorderRadius.circular(6),
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: NmSpace.xs),
                         Container(
                           height: 11,
                           width: 120,
                           decoration: BoxDecoration(
-                            color: NmTokens.gray100,
+                            color: c.surfaceSubtle,
                             borderRadius: BorderRadius.circular(6),
                           ),
                         ),
@@ -296,37 +284,36 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
     );
   }
 
-  /// 文件行。对应 H5 `.picker-item`。
   Widget _fileRow(FileInfo file) {
+    final c = context.nmColors;
     final isGenerated = file.source == 'GENERATED';
     final chosen = _selected.contains(file.id);
 
     return InkWell(
       onTap: () => _toggle(file),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: NmSpace.sm, horizontal: 4),
         decoration: BoxDecoration(
-          color: chosen ? NmTokens.orange50 : Colors.transparent,
-          border: const Border(bottom: BorderSide(color: NmTokens.borderSoft)),
+          color: chosen ? c.brandSoft.withValues(alpha: 0.65) : Colors.transparent,
+          border: Border(bottom: BorderSide(color: c.divider)),
         ),
         child: Row(
           children: [
-            // H5 `.picker-item-icon`：助理生成用绿色 Sparkles。
             Container(
-              width: 40,
-              height: 40,
+              width: 38,
+              height: 38,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: isGenerated ? NmTokens.green50 : NmTokens.orange50,
-                borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+                color: isGenerated ? c.successSoft : c.brandSoft,
+                borderRadius: BorderRadius.circular(NmTokens.radiusSm),
               ),
               child: Icon(
                 isGenerated ? Icons.auto_awesome : Icons.description_outlined,
-                size: 19,
-                color: isGenerated ? NmTokens.green600 : NmTokens.orange700,
+                size: 18,
+                color: isGenerated ? c.success : c.brand,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: NmSpace.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,35 +322,47 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
                     file.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
+                    style: NmTextStyles.bodyStrong.copyWith(
                       fontWeight: FontWeight.w500,
-                      height: 1.4,
-                      color: NmTokens.textPrimary,
+                      color: c.inkPrimary,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: NmSpace.xxs),
                   Row(
                     children: [
-                      Text(
-                        isGenerated ? '助理生成' : (file.groupName.isEmpty ? '群聊文件' : file.groupName),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: isGenerated ? NmTokens.green600 : NmTokens.textMuted,
+                      Flexible(
+                        child: Text(
+                          isGenerated
+                              ? '助理生成'
+                              : (file.groupName.isEmpty ? '群聊文件' : file.groupName),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: NmTextStyles.caption.copyWith(
+                            fontSize: 11,
+                            color: isGenerated ? c.success : c.inkMuted,
+                          ),
                         ),
                       ),
                       if (file.size.isNotEmpty) ...[
-                        const SizedBox(width: 8),
+                        const SizedBox(width: NmSpace.xs),
                         Text(
                           file.size,
-                          style: const TextStyle(fontSize: 11, color: NmTokens.textMuted),
+                          style: NmTextStyles.caption.copyWith(
+                            fontSize: 11,
+                            color: c.inkMuted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ],
                       if (file.uploadTime.isNotEmpty) ...[
-                        const SizedBox(width: 8),
+                        const SizedBox(width: NmSpace.xs),
                         Text(
                           file.uploadTime,
-                          style: const TextStyle(fontSize: 11, color: NmTokens.textMuted),
+                          style: NmTextStyles.caption.copyWith(
+                            fontSize: 11,
+                            color: c.inkPlaceholder,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ],
                     ],
@@ -371,16 +370,24 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            // H5 `.picker-item-check`：选中显示对勾，否则空圈。
+            const SizedBox(width: NmSpace.xs),
             chosen
-                ? const Icon(Icons.check, size: 20, color: NmTokens.orange700)
+                ? Container(
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.brand,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.check_rounded, size: 14, color: c.inkInverse),
+                  )
                 : Container(
-                    width: 20,
-                    height: 20,
+                    width: 22,
+                    height: 22,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: NmTokens.borderLight, width: 1.5),
+                      border: Border.all(color: c.borderStrong, width: 1.5),
                     ),
                   ),
           ],
@@ -389,13 +396,14 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
     );
   }
 
-  /// H5 `.picker-footer`：左侧计数，右侧按钮。
   Widget _footer() {
+    final c = context.nmColors;
     final canConfirm = _selected.isNotEmpty;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: NmTokens.borderSoft)),
+      padding: const EdgeInsets.fromLTRB(20, NmSpace.sm, 20, NmSpace.sm),
+      decoration: BoxDecoration(
+        color: c.surfaceCard,
+        border: Border(top: BorderSide(color: c.divider)),
       ),
       child: SafeArea(
         top: false,
@@ -407,16 +415,18 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
                 children: [
                   Text(
                     _selected.isEmpty ? '尚未选择文件' : '已选择 ${_selected.length} 个文件',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: NmTokens.textPrimary,
+                    style: NmTextStyles.bodyStrong.copyWith(
+                      fontSize: 13.5,
+                      color: c.inkPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     _selected.isEmpty ? '0 个文件' : '当前会话',
-                    style: const TextStyle(fontSize: 11, color: NmTokens.textMuted),
+                    style: NmTextStyles.caption.copyWith(
+                      fontSize: 11,
+                      color: c.inkMuted,
+                    ),
                   ),
                 ],
               ),
@@ -424,7 +434,7 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
             FilledButton(
               onPressed: canConfirm ? _confirm : null,
               style: FilledButton.styleFrom(
-                backgroundColor: NmTokens.orange600,
+                backgroundColor: c.brand,
                 minimumSize: const Size(112, NmTokens.touchTarget),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(NmTokens.radiusPill),
@@ -432,7 +442,10 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
               ),
               child: Text(
                 _confirmLabel,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                style: NmTextStyles.bodyStrong.copyWith(
+                  fontSize: 13.5,
+                  color: c.inkInverse,
+                ),
               ),
             ),
           ],

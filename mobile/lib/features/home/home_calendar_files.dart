@@ -239,6 +239,7 @@ extension _HomeCalendarFiles on _HomePageState {
               height: 152,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
+                physics: NmScrollPhysics.bouncing,
                 itemCount: _files.length,
                 separatorBuilder: (_, _) => const SizedBox(width: NmSpace.sm),
                 itemBuilder: (_, i) => _fileCard(_files[i]),
