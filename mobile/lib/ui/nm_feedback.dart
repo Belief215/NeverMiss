@@ -104,7 +104,7 @@ class NmNotice extends StatelessWidget {
           color: isError ? c.dangerBorder : c.borderHairline,
         ),
       ),
-      child: DefaultTextStyle(
+      child: DefaultTextStyle.merge(
         style: NmTextStyles.caption.copyWith(
           height: 1.6,
           color: isError ? c.danger : c.inkSecondary,

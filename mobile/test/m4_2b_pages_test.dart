@@ -181,6 +181,7 @@ void main() {
 
         expect(find.byType(NmPageHeader), findsOneWidget);
         expect(find.byType(NmInfoCard), findsNothing);
+        expect(find.text('添加来源'), findsNothing, reason: 'T6 已隐藏未接通流程的「添加来源」死按钮');
         expect(find.text('已连接群组'), findsOneWidget);
         expect(find.text('SOURCE HEALTH'), findsOneWidget);
         expect(find.text('NeverMiss 核心研发群'), findsOneWidget);

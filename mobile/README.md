@@ -4,11 +4,11 @@
 
 ## 功能概览
 
-- **账号登录与会话管理**：手机号登录、JWT 令牌持久化与退出登录。
-- **任务与日程工作台**：浏览、筛选和跟进从飞书群聊提取的任务与截止事项。
-- **群聊洞察与每日简报**：查看群组统计概览、待办优先级分布和每日 AI 简报。
+- **账号登录与会话管理**：开源自托管手机号 + 密码登录、JWT 令牌持久化、401 令牌过期自动清理登出与退出登录。
+- **任务与日程工作台**：浏览、筛选和跟进从飞书及通用 Webhook 群聊来源提取的任务与截止事项。
+- **群聊洞察与每日简报**：查看群组统计概览（已分析消息真实口径）、待办优先级分布和每日 AI 简报。
 - **AI 助理与文档协作**：流式对话检索群聊上下文、查看与处理文档素材。
-- **应用设置与主题偏好**：管理连接状态、外观与基础设置。
+- **应用设置与主题偏好**：管理连接状态、本机阅读偏好与下载位置。
 
 ## 设计系统
 
@@ -75,9 +75,9 @@ flutter test integration_test/login_flow_test.dart \
   1. 复制 [`android/key.properties.example`](./android/key.properties.example) 为 `android/key.properties` 并填入真实 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`；
   2. 或在构建环境中注入环境变量 `NEVERMISS_KEYSTORE_PATH`、`NEVERMISS_KEYSTORE_PASSWORD`、`NEVERMISS_KEY_ALIAS`、`NEVERMISS_KEY_PASSWORD`。
 
-## 应用图标占位说明
+## 正式应用图标说明
 
-当前 Android（`android/app/src/main/res/mipmap-*/ic_launcher.png`、`drawable/ic_launcher_foreground.png`）与 iOS（`ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-*.png`）共 21 张应用图标均为程序生成的纯色字母标（`NM`）开源占位图（详见 [`android/app/src/main/res/ICON_PROVENANCE.md`](./android/app/src/main/res/ICON_PROVENANCE.md)）。启动图占位配置保持不变。正式发版前请替换为自有品牌图标。
+Android（API 26+ 自适应三层矢量 `background` / `foreground` / `monochrome`、Android 12+ 钴蓝启动过渡与传统方/圆位图）及 iOS 全 15 尺寸不透明 RGB 图标均为本项目原创钴蓝 `N + ✦` 正式品牌视觉资产（详见 [`ICON_PROVENANCE.md`](./android/app/src/main/res/ICON_PROVENANCE.md) 与 [`m4_2c_icon_spec_sheet.png`](./design-system-preview/m4_2c_icon_spec_sheet.png)），以 Apache-2.0 协议随仓库发布。
 
 ## License
 

@@ -14,7 +14,7 @@ from schemas import AiBatchRequestDTO, DailySummaryRequestDTO
 from validators.errors import AgentProtocolError
 
 logger = logging.getLogger(__name__)
-app = FastAPI(title="智群闪醒 - AI 核心提炼引擎")
+app = FastAPI(title="智群闪醒 - AI 核心提炼引擎", version="0.1.0")
 app.add_middleware(ServiceTokenMiddleware)
 app.include_router(assistant_router)
 

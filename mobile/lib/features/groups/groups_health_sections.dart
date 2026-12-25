@@ -159,8 +159,6 @@ extension _GroupsHealthSections on _GroupsPageState {
                         ],
                       ),
                     ),
-                    const SizedBox(width: NmSpace.xs),
-                    _addSourceButton(),
                   ],
                 ),
               ],
@@ -220,34 +218,6 @@ extension _GroupsHealthSections on _GroupsPageState {
           ),
         ),
       ],
-    );
-  }
-
-  /// 「添加来源」按钮（按产品决定保留为占位死按钮，不弹未上线承诺提示）。
-  Widget _addSourceButton() {
-    final c = context.nmColors;
-    return NmPressable(
-      onTap: () {},
-      child: Container(
-        constraints: const BoxConstraints(minHeight: NmTokens.touchTarget),
-        padding: const EdgeInsets.symmetric(horizontal: NmSpace.sm),
-        decoration: BoxDecoration(
-          color: c.brandSoft,
-          border: Border.all(color: c.brandBorder),
-          borderRadius: BorderRadius.circular(NmTokens.radiusMd),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.add_rounded, size: 16, color: c.brand),
-            const SizedBox(width: 4),
-            Text(
-              '添加来源',
-              style: NmTextStyles.label.copyWith(color: c.brand),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
