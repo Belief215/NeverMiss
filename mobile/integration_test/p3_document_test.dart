@@ -16,7 +16,10 @@ void main() {
   testWidgets('参考文件列表契约与来源标注', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final client = NmClient();
-    final user = await AuthApi(client).loginByMobile(testMobile);
+    final user = await AuthApi(client).loginByMobile(
+      testMobile,
+      password: testPassword,
+    );
     await AuthStore.instance.saveLoginUser(user);
 
     final api = DocumentApi(client);
@@ -60,7 +63,10 @@ void main() {
   testWidgets('关键词搜索返回结构一致', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final client = NmClient();
-    final user = await AuthApi(client).loginByMobile(testMobile);
+    final user = await AuthApi(client).loginByMobile(
+      testMobile,
+      password: testPassword,
+    );
     await AuthStore.instance.saveLoginUser(user);
 
     final api = DocumentApi(client);

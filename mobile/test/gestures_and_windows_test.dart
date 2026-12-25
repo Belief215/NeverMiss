@@ -157,6 +157,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(dismissed, isTrue, reason: '左边缘右滑过阈值应关闭当前窗口');
     });
+
+    testWidgets('多次未达阈值松手回弹不累积 listener 且销毁无泄漏', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      var childBuilds = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: NmTheme.light(),
+          home: Scaffold(
+            body: NmEdgeSwipeBack(
+              onDismiss: () {},
+              child: Builder(
+                builder: (_) {
+                  childBuilds++;
+                  return const SizedBox.expand(
+                    child: Center(child: Text('防泄漏回弹测试')),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      Future<int> performShortBounceAndMeasureRebuilds() async {
+        final gesture = await tester.startGesture(const Offset(10, 400));
+        await gesture.moveBy(const Offset(40, 0));
+        await tester.pump();
+        final beforeSnap = childBuilds;
+        await gesture.up();
+        // 固定采样 10 帧观察单次回弹的 rebuild 次数
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 24));
+        }
+        return childBuilds - beforeSnap;
+      }
+
+      final firstSnapRebuilds = await performShortBounceAndMeasureRebuilds();
+      var tenthSnapRebuilds = firstSnapRebuilds;
+      for (var round = 2; round <= 10; round++) {
+        tenthSnapRebuilds = await performShortBounceAndMeasureRebuilds();
+      }
+
+      // 若每次回弹重复 addListener 且不移除，第 10 轮会倍增；固定单 listener 应与首轮保持同量级
+      expect(
+        tenthSnapRebuilds,
+        lessThanOrEqualTo(firstSnapRebuilds + 2),
+        reason: '回弹动画不得随拖拽次数累积 listener（首轮=$firstSnapRebuilds，第10轮=$tenthSnapRebuilds）',
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('统一窗口规范（NmBottomSheet / NmDialog / TimelineSheet）', () {

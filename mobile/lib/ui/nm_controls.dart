@@ -104,6 +104,10 @@ class NmField extends StatelessWidget {
     this.keyboardType,
     this.maxLength,
     this.prefixIcon,
+    this.suffixIcon,
+    this.obscureText = false,
+    this.textInputAction,
+    this.onSubmitted,
     this.onChanged,
   });
 
@@ -112,6 +116,10 @@ class NmField extends StatelessWidget {
   final TextInputType? keyboardType;
   final int? maxLength;
   final Widget? prefixIcon;
+  final Widget? suffixIcon;
+  final bool obscureText;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -121,6 +129,9 @@ class NmField extends StatelessWidget {
       controller: controller,
       keyboardType: keyboardType,
       maxLength: maxLength,
+      obscureText: obscureText,
+      textInputAction: textInputAction,
+      onSubmitted: onSubmitted,
       onChanged: onChanged,
       style: TextStyle(fontSize: 16, color: c.inkPrimary),
       decoration: InputDecoration(
@@ -131,6 +142,7 @@ class NmField extends StatelessWidget {
           color: c.inkPlaceholder,
         ),
         prefixIcon: prefixIcon,
+        suffixIcon: suffixIcon,
         filled: true,
         fillColor: c.surfaceSubtle,
         contentPadding: const EdgeInsets.symmetric(

@@ -85,14 +85,20 @@ void main() {
 
     expect(find.text('NeverMiss'), findsOneWidget);
     expect(find.text('手机号登录'), findsOneWidget);
+    expect(find.text('登录密码'), findsOneWidget);
     expect(find.text('进入工作台'), findsOneWidget);
 
-    final field = find.byType(TextField);
-    expect(field, findsOneWidget);
+    final fields = find.byType(TextField);
+    expect(fields, findsNWidgets(2));
     expect(
-      hasMaterialAncestor(tester, field),
+      hasMaterialAncestor(tester, find.byKey(const ValueKey('login-mobile-field'))),
       isTrue,
       reason: '登录页的手机号输入框必须有 Material 祖先',
+    );
+    expect(
+      hasMaterialAncestor(tester, find.byKey(const ValueKey('login-password-field'))),
+      isTrue,
+      reason: '登录页的密码输入框必须有 Material 祖先',
     );
     expect(tester.takeException(), isNull, reason: '登录页渲染不应抛异常');
   });
@@ -108,14 +114,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('登录页手机号输入可用', (tester) async {
+  testWidgets('登录页手机号与密码输入可用', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(
       MaterialApp(home: LoginPage(client: NmClient(), onLoggedIn: () {})),
     );
     await tester.pump();
 
-    await tester.enterText(find.byType(TextField), '13800138000');
+    await tester.enterText(
+      find.byKey(const ValueKey('login-mobile-field')),
+      '13800138000',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('login-password-field')),
+      'NeverMiss123!',
+    );
     await tester.pump();
 
     expect(find.text('13800138000'), findsOneWidget);

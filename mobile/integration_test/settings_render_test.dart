@@ -15,7 +15,10 @@ void main() {
   testWidgets('登录后设置页渲染（从首页切到设置 tab）', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final client = NmClient();
-    final user = await AuthApi(client).loginByMobile(testMobile);
+    final user = await AuthApi(client).loginByMobile(
+      testMobile,
+      password: testPassword,
+    );
     await AuthStore.instance.saveLoginUser(user);
 
     await tester.pumpWidget(const NeverMissApp());

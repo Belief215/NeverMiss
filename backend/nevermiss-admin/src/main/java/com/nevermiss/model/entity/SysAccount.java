@@ -3,7 +3,9 @@ package com.nevermiss.model.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
+import lombok.ToString;
 
 import java.time.LocalDateTime;
 
@@ -11,6 +13,7 @@ import java.time.LocalDateTime;
  * NeverMiss 主账号。
  */
 @Data
+@ToString(exclude = "passwordHash")
 @TableName("sys_account")
 public class SysAccount {
 
@@ -18,6 +21,9 @@ public class SysAccount {
     private Long id;
 
     private String mobile;
+
+    @JsonIgnore
+    private String passwordHash;
 
     private String nickname;
 

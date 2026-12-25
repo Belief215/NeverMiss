@@ -20,7 +20,10 @@ void main() {
     final client = NmClient();
 
     // 登录拿真实 token
-    final user = await AuthApi(client).loginByMobile(testMobile);
+    final user = await AuthApi(client).loginByMobile(
+      testMobile,
+      password: testPassword,
+    );
     await AuthStore.instance.saveLoginUser(user);
 
     // 首页：摘要 + 任务 + 文件
@@ -41,12 +44,13 @@ void main() {
     final files = await home.collectedFiles();
     expect(files, isA<List<dynamic>>());
 
-    // 洞察：统计必须可解析且满足 highPriority <= insights
+    // 洞察：统计必须可解析（均为非负整数；待处理高优先级可跨天）
     final insight = InsightApi(client);
     final statsRaw = await insight.stats();
     final stats = InsightStats.tryParse(statsRaw);
     expect(stats, isNotNull, reason: '统计字段必须是三个非负整数');
-    expect(stats!.highPriority, lessThanOrEqualTo(stats.insights));
+    expect(stats!.highPriority, greaterThanOrEqualTo(0));
+    expect(stats.analyzed, greaterThanOrEqualTo(0));
 
     final insightPage = await insight.tasksPage();
     expect(insightPage['rows'], isA<List<dynamic>>());
@@ -76,7 +80,10 @@ void main() {
   testWidgets('P1 页面在设备上真实渲染且无异常', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final client = NmClient();
-    final user = await AuthApi(client).loginByMobile(testMobile);
+    final user = await AuthApi(client).loginByMobile(
+      testMobile,
+      password: testPassword,
+    );
     await AuthStore.instance.saveLoginUser(user);
 
     await tester.pumpWidget(const NeverMissApp());

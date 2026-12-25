@@ -303,6 +303,8 @@ cp src/main/resources/application.example.yml src/main/resources/application.yml
 | `springdoc.api-docs.enabled` / `springdoc.swagger-ui.enabled` | `NEVERMISS_OPENAPI_ENABLED` | 默认 `false`；`dev`/`local` profile 为 `true` | 控制是否启用 OpenAPI JSON 与 Swagger UI；生产 profile 默认关闭。 |
 | `nevermiss.security.openapi.public-access` | `NEVERMISS_OPENAPI_PUBLIC_ACCESS` | 留空（按 profile 自动判定） | 留空时仅在激活 `dev`/`local` profile（且未同时激活 `prod`/`production`）时允许匿名访问 `/v3/api-docs/**` 与 `/swagger-ui/**`；其余环境默认需鉴权，也可显式设为 `true`/`false` 覆盖。 |
 | `nevermiss.service.token` | `NEVERMISS_SERVICE_TOKEN` | 留空（必填） | Java 与 AI 服务双向通信及内部运维接口的共享密钥（请求头 `X-Service-Token`），须与 AI 服务 `SERVICE_INTERNAL_TOKEN` 一致；后端调用 AI `/api/**` 时自动携带，入站 `/internal/**` 与 `/api/admin/**`（AI 死信运维）亦据此 fail-closed 校验，普通用户 JWT 无法越权访问。 |
+| `nevermiss.auth.passwordless-demo-enabled` | `NEVERMISS_AUTH_PASSWORDLESS_DEMO_ENABLED` | `false` | 开源自托管登录免密演示开关（默认严格关闭）。默认要求校验 `sys_account.password_hash`（BCrypt，由 Flyway `V4` 增量添加；演示账号 `13800138000` 本地口令为 `NeverMiss123!`），所有认证失败统一返回 HTTP `401` 防账号枚举。 |
+| `nevermiss.auth.rate-limit-*` | `NEVERMISS_AUTH_RATE_LIMIT_ENABLED` / `WINDOW_SECONDS` / `MAX_ATTEMPTS_PER_IP` / `MAX_ATTEMPTS_PER_MOBILE` | `true` / `60` / `15` / `5` | `POST /auth/mobile/login` 的 IP + 手机号双维度登录限流（Redis 优先、无 Redis 自动降级本地固定窗口），超限返回 HTTP `429` 与 `Retry-After` 响应头。 |
 | `mybatis-plus.configuration.log-impl` | `NEVERMISS_MYBATIS_LOG_IMPL` | `NoLoggingImpl` | 默认关闭 SQL 明文控制台日志，避免将 Webhook 密钥或私聊正文输出至 stdout。 |
 
 ## 启动方式

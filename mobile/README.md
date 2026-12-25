@@ -56,21 +56,24 @@ flutter test
 
 `integration_test/` 下的用例会连接真实后端并执行完整交互链路：
 
-1. 启动本机后端（`http://127.0.0.1:8080`，Flyway 自动完成建表），并确保已通过 `dev` profile / Docker Compose 开发种子或手工执行 `backend/nevermiss-admin/seed-demo.sql` 导入合成测试账号 `13800138000`。
-2. 默认测试手机号由 [`integration_test/support/test_account.dart`](./integration_test/support/test_account.dart) 提供，默认值为 `13800138000`；如需覆盖，传入 `--dart-define=NM_TEST_MOBILE=<合成测试号>`：
+1. 启动本机后端（`http://127.0.0.1:8080`，Flyway 自动完成建表），并确保已通过 `dev` profile / Docker Compose 开发种子或手工执行 `backend/nevermiss-admin/seed-demo.sql` 导入合成测试账号 `13800138000`（本地开发口令 `NeverMiss123!`）。
+2. 默认测试账号与口令由 [`integration_test/support/test_account.dart`](./integration_test/support/test_account.dart) 提供（`13800138000` / `NeverMiss123!`）；如需覆盖，传入 `--dart-define=NM_TEST_MOBILE=...` 与 `--dart-define=NM_TEST_PASSWORD=...`：
 
 ```bash
 flutter test integration_test/login_flow_test.dart \
   -d <device-id> \
   --dart-define=NM_API_BASE_URL=http://127.0.0.1:8080 \
-  --dart-define=NM_TEST_MOBILE=13800138000
+  --dart-define=NM_TEST_MOBILE=13800138000 \
+  --dart-define=NM_TEST_PASSWORD=NeverMiss123!
 ```
 
 ## Release 签名说明
 
-- 本仓库**不包含**任何 keystore、签名证书或 `key.properties` 文件。
-- 当前 `android/app/build.gradle.kts` 中 `release` 构建类型暂复用 `debug` 签名配置以便本地验证打包。
-- 正式发布前，请自行生成签名证书并在本地配置 `key.properties`（切勿提交至版本库）。
+- 本仓库**不包含**任何 keystore、签名证书或 `key.properties` 文件（均已在根 `.gitignore` 忽略）。
+- `android/app/build.gradle.kts` 已**禁用 Release 静默回退 debug 签名**：执行 `flutter build apk --release` 或 `flutter build appbundle --release` 时，必须提供外部正式签名配置，否则构建将显式报错阻断（不影响 `debug` 调试与 `flutter test`）。
+- 外部签名配置支持以下两种方式（优先读取 `key.properties`）：
+  1. 复制 [`android/key.properties.example`](./android/key.properties.example) 为 `android/key.properties` 并填入真实 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`；
+  2. 或在构建环境中注入环境变量 `NEVERMISS_KEYSTORE_PATH`、`NEVERMISS_KEYSTORE_PASSWORD`、`NEVERMISS_KEY_ALIAS`、`NEVERMISS_KEY_PASSWORD`。
 
 ## 应用图标占位说明
 

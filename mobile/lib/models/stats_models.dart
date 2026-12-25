@@ -14,15 +14,16 @@ class InsightStats {
   final int highPriority;
   final int analyzed;
 
-  /// 三个值必须都是非负整数，且高优先级数不大于总数；
-  /// 否则视为非法，调用方应进错误态而非显示 0。
+  /// 三个值必须都是非负整数；否则视为非法，调用方应进错误态而非显示 0。
+  ///
+  /// 注意：`highPriorityCount` 统计全部待处理高优先级洞察（跨天），
+  /// `todayInsightCount` 统计今日新增洞察，因此允许 `highPriority > insights`。
   static InsightStats? tryParse(Map<String, dynamic> json) {
     final a = json['todayInsightCount'];
     final b = json['highPriorityCount'];
     final c = json['processedMessageCount'];
     if (a is! int || b is! int || c is! int) return null;
     if (a < 0 || b < 0 || c < 0) return null;
-    if (b > a) return null;
     return InsightStats(insights: a, highPriority: b, analyzed: c);
   }
 

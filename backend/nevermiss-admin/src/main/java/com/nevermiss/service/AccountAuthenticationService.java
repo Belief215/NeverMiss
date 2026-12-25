@@ -12,5 +12,9 @@ public interface AccountAuthenticationService {
 
     List<SysUser> listActivePlatformIdentities(Long accountId);
 
-    LoginVO loginByMobile(String mobile);
+    LoginVO loginByMobile(String mobile, String password);
+
+    default LoginVO loginByMobile(String mobile) {
+        return loginByMobile(mobile, null);
+    }
 }

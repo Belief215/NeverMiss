@@ -9,11 +9,18 @@ class AuthApi {
   final NmClient _client;
 
   /// `POST /auth/mobile/login`
-  Future<Map<String, dynamic>> loginByMobile(String mobile) async {
+  Future<Map<String, dynamic>> loginByMobile(
+    String mobile, {
+    String? password,
+  }) async {
+    final payload = <String, dynamic>{'mobile': mobile};
+    if (password != null && password.isNotEmpty) {
+      payload['password'] = password;
+    }
     final data = await _client.request<Map<String, dynamic>>(
       '/auth/mobile/login',
       method: 'POST',
-      data: {'mobile': mobile},
+      data: payload,
     );
     return data;
   }

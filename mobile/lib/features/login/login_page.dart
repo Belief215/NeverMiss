@@ -6,12 +6,12 @@ import '../../core/nm_client.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
 
-/// 登录页（M4-2b：纳入 Calm Signal Workbench 语义色板与统一字阶，移除块级入场动效）。
+/// 登录页（T3+T4：开源自托管手机号 + 密码登录，延续 Calm Signal Workbench 语义色板）。
 ///
 /// 行为对齐点：
-/// - 手机号正则 `^1[3-9]\d{9}$`。
+/// - 手机号正则 `^1[3-9]\d{9}$`，密码必填。
 /// - 提交中禁用按钮并显示「验证中...」。
-/// - 失败时展示后端返回原因，不伪造通用文案。
+/// - 失败时直接展示后端统一返回文案（401 防枚举 / 429 限流），不伪造通用文案。
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.client, required this.onLoggedIn});
 
@@ -23,37 +23,54 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _controller = TextEditingController();
+  final _mobileController = TextEditingController();
+  final _passwordController = TextEditingController();
 
   late final AuthApi _authApi = AuthApi(widget.client);
 
   bool _loading = false;
+  bool _obscurePassword = true;
   String _error = '';
 
   @override
   void initState() {
     super.initState();
-    _controller.addListener(() => setState(() {}));
+    _mobileController.addListener(_onInputChanged);
+    _passwordController.addListener(_onInputChanged);
+  }
+
+  void _onInputChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _mobileController.removeListener(_onInputChanged);
+    _passwordController.removeListener(_onInputChanged);
+    _mobileController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  String get _mobile => _controller.text.trim();
+  String get _mobile => _mobileController.text.trim();
+  String get _password => _passwordController.text;
 
-  bool get _canSubmit => RegExp(r'^1[3-9]\d{9}$').hasMatch(_mobile);
+  bool get _mobileValid => RegExp(r'^1[3-9]\d{9}$').hasMatch(_mobile);
+
+  bool get _canSubmit => _mobileValid && _password.isNotEmpty;
 
   String get _fieldMessage {
-    if (_mobile.isEmpty || _canSubmit) return '';
+    if (_mobile.isEmpty || _mobileValid) return '';
     return '请输入正确的 11 位手机号';
   }
 
   Future<void> _handleLogin() async {
-    if (!_canSubmit) {
+    if (!_mobileValid) {
       setState(() => _error = '请输入正确的 11 位手机号');
+      return;
+    }
+    if (_password.isEmpty) {
+      setState(() => _error = '请输入登录密码');
       return;
     }
 
@@ -63,7 +80,7 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      final user = await _authApi.loginByMobile(_mobile);
+      final user = await _authApi.loginByMobile(_mobile, password: _password);
       final saved = await AuthStore.instance.saveLoginUser(user);
       if (!saved) {
         throw Exception('登录响应缺少账号信息');
@@ -122,7 +139,7 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                   const SizedBox(height: NmSpace.xxs),
                   Text(
-                    '使用已开通的手机号进入工作台',
+                    '使用已开通的手机号与登录密码进入工作台',
                     style: NmTextStyles.caption.copyWith(
                       fontSize: 13,
                       color: c.inkMuted,
@@ -150,10 +167,12 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                   const SizedBox(height: NmSpace.xs),
                   NmField(
-                    controller: _controller,
+                    key: const ValueKey('login-mobile-field'),
+                    controller: _mobileController,
                     hintText: '请输入手机号',
                     keyboardType: TextInputType.phone,
                     maxLength: 11,
+                    textInputAction: TextInputAction.next,
                     prefixIcon: Icon(
                       Icons.phone_iphone_rounded,
                       size: 19,
@@ -167,6 +186,43 @@ class _LoginPageState extends State<LoginPage> {
                       style: NmTextStyles.caption.copyWith(color: c.danger),
                     ),
                   ],
+                  const SizedBox(height: NmSpace.md),
+                  Text(
+                    '登录密码',
+                    style: NmTextStyles.label.copyWith(
+                      fontSize: 13,
+                      color: c.inkPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: NmSpace.xs),
+                  NmField(
+                    key: const ValueKey('login-password-field'),
+                    controller: _passwordController,
+                    hintText: '请输入登录密码',
+                    obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) {
+                      if (_canSubmit && !_loading) _handleLogin();
+                    },
+                    prefixIcon: Icon(
+                      Icons.lock_outline_rounded,
+                      size: 19,
+                      color: c.inkMuted,
+                    ),
+                    suffixIcon: IconButton(
+                      tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                      onPressed: () {
+                        setState(() => _obscurePassword = !_obscurePassword);
+                      },
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 19,
+                        color: c.inkMuted,
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: NmSpace.md),
                   NmButton(
                     label: _loading ? '验证中...' : '进入工作台',
@@ -195,7 +251,7 @@ class _LoginPageState extends State<LoginPage> {
                   const SizedBox(height: NmSpace.sm),
                   const NmNotice(
                     child: Text(
-                      '暂不开放注册和密码登录。无法进入时，请联系管理员确认成员手机号已同步。',
+                      '开源自托管模式默认启用密码校验。无法登录时，请联系管理员确认账号已开通并设置密码。',
                     ),
                   ),
                 ],

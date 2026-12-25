@@ -116,6 +116,15 @@ nevermiss:
     #   - 出站调用 Python AI 服务（/api/**）时由后端 HTTP/SSE 客户端自动携带。
     # 须与 AI 服务的 SERVICE_INTERNAL_TOKEN 保持一致；Fail-closed：未设置时双端均拒绝调用。
     token: ${NEVERMISS_SERVICE_TOKEN:}
+  auth:
+    # 开源自托管登录安全基线（POST /auth/mobile/login）：
+    #   - 默认要求 BCrypt 密码校验（sys_account.password_hash），免密演示开关严格默认关闭；
+    #   - 统一返回 HTTP 401（防账号枚举），叠加 IP + 手机号双维度限流（超限返回 HTTP 429 + Retry-After）。
+    passwordless-demo-enabled: ${NEVERMISS_AUTH_PASSWORDLESS_DEMO_ENABLED:false}
+    rate-limit-enabled: ${NEVERMISS_AUTH_RATE_LIMIT_ENABLED:true}
+    rate-limit-window-seconds: ${NEVERMISS_AUTH_RATE_LIMIT_WINDOW_SECONDS:60}
+    rate-limit-max-attempts-per-ip: ${NEVERMISS_AUTH_RATE_LIMIT_MAX_ATTEMPTS_PER_IP:15}
+    rate-limit-max-attempts-per-mobile: ${NEVERMISS_AUTH_RATE_LIMIT_MAX_ATTEMPTS_PER_MOBILE:5}
   dev-seed:
     # 本地开发合成演示账号（13800138000）幂等注入开关（由 DevDemoSeedRunner 在 Flyway 后独立执行，不进 flyway_schema_history）。
     # 默认/生产为 false；关闭仅阻止后续注入，已注入的演示账号需按文档手动 DELETE 清理。

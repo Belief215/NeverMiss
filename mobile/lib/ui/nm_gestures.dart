@@ -89,13 +89,32 @@ class _NmEdgeSwipeBackState extends State<NmEdgeSwipeBack>
     vsync: this,
     duration: NmTokens.motionFast,
   );
-  Animation<double>? _snapAnimation;
+  late final CurvedAnimation _snapCurve = CurvedAnimation(
+    parent: _snapController,
+    curve: NmTokens.easeStandard,
+  );
 
+  double _snapStartOffset = 0;
   double _dragOffset = 0;
   bool _tracking = false;
 
   @override
+  void initState() {
+    super.initState();
+    _snapController.addListener(_handleSnapTick);
+  }
+
+  void _handleSnapTick() {
+    if (!mounted) return;
+    setState(() {
+      _dragOffset = _snapStartOffset * (1.0 - _snapCurve.value);
+    });
+  }
+
+  @override
   void dispose() {
+    _snapController.removeListener(_handleSnapTick);
+    _snapCurve.dispose();
     _snapController.dispose();
     super.dispose();
   }
@@ -138,12 +157,7 @@ class _NmEdgeSwipeBackState extends State<NmEdgeSwipeBack>
       return;
     }
 
-    final start = _dragOffset;
-    _snapAnimation = Tween<double>(begin: start, end: 0).animate(
-      CurvedAnimation(parent: _snapController, curve: NmTokens.easeStandard),
-    )..addListener(() {
-        if (mounted) setState(() => _dragOffset = _snapAnimation!.value);
-      });
+    _snapStartOffset = _dragOffset;
     _snapController
       ..reset()
       ..forward();

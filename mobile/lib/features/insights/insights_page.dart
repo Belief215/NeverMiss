@@ -218,21 +218,23 @@ class _InsightsPageState extends State<InsightsPage> {
     });
   }
 
-  Future<void> _archive(ExtractedItem item) async {
+  Future<bool> _archive(ExtractedItem item) async {
     final id = item.id;
-    if (id == null || _archiving.contains('$id')) return;
+    if (id == null || _archiving.contains('$id')) return false;
     setState(() => _archiving.add('$id'));
     try {
       await _api.archiveTask(id);
-      if (!mounted) return;
+      if (!mounted) return false;
       // 归档成功后本地移除并刷新统计，避免数字与列表不一致。
       setState(() => _tasks = _tasks.where((t) => t.id != id).toList());
       await _reloadStats();
+      return true;
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) return false;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('标记处理失败，请重试')),
       );
+      return false;
     } finally {
       if (mounted) setState(() => _archiving.remove('$id'));
     }
