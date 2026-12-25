@@ -8,20 +8,25 @@ import 'nm_exception.dart';
 
 /// Mirrors `frontend/src/utils/request.js`.
 ///
-/// Two behaviours are load-bearing and must not be "simplified":
+/// Three behaviours are load-bearing and must not be "simplified":
 ///
 /// 1. **Query parameter sanitisation.** `undefined` / `null` must be dropped,
 ///    but **empty strings must be preserved** — several endpoints use `""` to
-///    mean "all / unrestricted". Historically the H5 client sent the literal
-///    string `"undefined"` for unset dates, and the backend failed to parse it
-///    as `LocalDate`, taking the whole History page down. Dio already skips
-///    nulls, so the real risk here is accidentally dropping empty strings.
+///    mean "all / unrestricted".
 ///
 /// 2. **Envelope unwrapping.** Every response is `Result<T>`; only
 ///    `code == 200` is success and the payload lives in `data`.
+///
+/// 3. **Global 401 session expiry.** When an authenticated non-`/auth/` request
+///    receives HTTP 401 or envelope `code == 401`, the client clears local
+///    credentials via [AuthStore.clearLoginUser] and fires [onUnauthorized]
+///    once (guarded against concurrent parallel requests).
 class NmClient {
-  NmClient({Dio? dio, AuthStore? authStore})
-      : _authStore = authStore ?? AuthStore.instance,
+  NmClient({
+    Dio? dio,
+    AuthStore? authStore,
+    this.onUnauthorized,
+  })  : _authStore = authStore ?? AuthStore.instance,
         _dio = dio ??
             Dio(BaseOptions(
               baseUrl: RuntimeConfig.apiBaseUrl,
@@ -35,6 +40,8 @@ class NmClient {
 
   final Dio _dio;
   final AuthStore _authStore;
+  final Future<void> Function()? onUnauthorized;
+  bool _handlingUnauthorized = false;
 
   /// Drops null (and, defensively, the literal strings "null"/"undefined"
   /// produced by buggy callers) while keeping empty strings and zero.
@@ -82,6 +89,11 @@ class NmClient {
     final status = response.statusCode ?? 0;
     final body = response.data;
 
+    if (status == 401) {
+      await _notifyUnauthorizedIfNeeded(path, sentToken: token);
+      throw NmException(_messageOf(body) ?? '登录已过期，请重新登录');
+    }
+
     if (status < 200 || status >= 300) {
       throw NmException(_messageOf(body) ?? 'HTTP $status');
     }
@@ -91,10 +103,43 @@ class NmClient {
       if (code == 200) {
         return body['data'] as T;
       }
+      if (code == 401) {
+        await _notifyUnauthorizedIfNeeded(path, sentToken: token);
+        throw NmException(_messageOf(body) ?? '登录已过期，请重新登录');
+      }
       throw NmException(_messageOf(body) ?? '请求失败');
     }
 
     return body as T;
+  }
+
+  Future<void> _notifyUnauthorizedIfNeeded(
+    String path, {
+    required String sentToken,
+  }) async {
+    if (sentToken.isEmpty || _isAuthPath(path) || _handlingUnauthorized) {
+      return;
+    }
+    _handlingUnauthorized = true;
+    try {
+      // 并发请求或重新登录后，若该过期令牌已被清理/替换，则忽略陈旧 401，避免重复触发登出。
+      final currentToken = await _authStore.token();
+      if (currentToken != sentToken) {
+        return;
+      }
+      await _authStore.clearLoginUser();
+      final cb = onUnauthorized;
+      if (cb != null) {
+        await cb();
+      }
+    } finally {
+      _handlingUnauthorized = false;
+    }
+  }
+
+  static bool _isAuthPath(String path) {
+    final normalized = path.trim();
+    return normalized == '/auth' || normalized.startsWith('/auth/');
   }
 
   static String? _messageOf(Object? body) {
@@ -140,8 +185,13 @@ class NmClient {
         validateStatus: (_) => true,
       ),
     );
-    if ((response.statusCode ?? 0) < 200 || (response.statusCode ?? 0) >= 300) {
-      throw NmException('HTTP ${response.statusCode}');
+    final status = response.statusCode ?? 0;
+    if (status == 401) {
+      await _notifyUnauthorizedIfNeeded(path, sentToken: token);
+      throw NmException('登录已过期，请重新登录');
+    }
+    if (status < 200 || status >= 300) {
+      throw NmException('HTTP $status');
     }
     final body = response.data;
     if (body == null) throw NmException('当前环境不支持流式响应');

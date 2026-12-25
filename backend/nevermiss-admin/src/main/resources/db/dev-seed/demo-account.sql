@@ -7,19 +7,28 @@
 --   仅当 nevermiss.dev-seed.enabled=true（dev/local profile 或本地 Compose 默认开启）时生效。
 --   默认/生产配置为 false，绝不向生产库注入测试账号；随时关闭开关仅阻止后续注入，
 --   不影响 Flyway validate，已写入库中的演示账号如需移除请手动执行 DELETE。
+--   本地合成演示账号登录口令（仅限本机开发体验）：13800138000 / NeverMiss123!
 -- ============================================================================
 
 INSERT IGNORE INTO `sys_account` (
-    `id`, `mobile`, `nickname`, `avatar_url`, `status`, `created_at`, `updated_at`
+    `id`, `mobile`, `password_hash`, `nickname`, `avatar_url`, `status`, `created_at`, `updated_at`
 ) VALUES (
     1000000000000000001,
     '13800138000',
+    '$2a$10$pbtHKorzbc0F4LGlI2RZ9ufsGc8r/cmZrhRhkUfFTbRVQcENg.7nS',
     '演示账号',
     NULL,
     1,
     CURRENT_TIMESTAMP,
     CURRENT_TIMESTAMP
 );
+
+-- 存量本地库从 V1-V3 升级到 V4 后，为尚未设置密码哈希的演示账号幂等回填本地开发口令哈希
+UPDATE `sys_account`
+SET `password_hash` = '$2a$10$pbtHKorzbc0F4LGlI2RZ9ufsGc8r/cmZrhRhkUfFTbRVQcENg.7nS'
+WHERE `id` = 1000000000000000001
+  AND `mobile` = '13800138000'
+  AND `password_hash` IS NULL;
 
 INSERT IGNORE INTO `sys_user` (
     `id`, `account_id`, `tenant_id`, `platform_type`, `open_id`, `union_id`,

@@ -22,13 +22,13 @@ class InsightDetailSheet extends StatefulWidget {
 
   final NmClient client;
   final ExtractedItem insight;
-  final Future<void> Function()? onArchive;
+  final Future<bool> Function()? onArchive;
 
   static Future<void> show(
     BuildContext context, {
     required NmClient client,
     required ExtractedItem insight,
-    Future<void> Function()? onArchive,
+    Future<bool> Function()? onArchive,
   }) {
     return NmBottomSheet.show<void>(
       context,
@@ -93,8 +93,10 @@ class _InsightDetailSheetState extends State<InsightDetailSheet> {
     if (cb == null || _archiving) return;
     setState(() => _archiving = true);
     try {
-      await cb();
-      if (mounted) Navigator.of(context).maybePop();
+      final succeeded = await cb();
+      if (succeeded && mounted) {
+        Navigator.of(context).maybePop();
+      }
     } finally {
       if (mounted) setState(() => _archiving = false);
     }

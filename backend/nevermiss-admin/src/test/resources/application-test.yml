@@ -76,6 +76,12 @@ springdoc:
 nevermiss:
   service:
     token: ""
+  auth:
+    passwordless-demo-enabled: false
+    rate-limit-enabled: true
+    rate-limit-window-seconds: 60
+    rate-limit-max-attempts-per-ip: 15
+    rate-limit-max-attempts-per-mobile: 5
   webhook:
     # 仅测试用合成加密主密钥（>= 32 字符），严禁用于任何真实环境。
     secret-encryption-key: test-only-webhook-enc-key-32bytes!!

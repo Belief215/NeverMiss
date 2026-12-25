@@ -178,9 +178,29 @@ class FlywayBaselineMigrationTest {
         DevDemoSeedRunner runner = new DevDemoSeedRunner(dataSource, DevDemoSeedRunner.DEFAULT_SEED_LOCATION);
         runner.run(new DefaultApplicationArguments());
 
-        assertEquals(2, executedSql.size(), "demo-account.sql 应执行 sys_account 与 sys_user 两条 INSERT IGNORE");
+        assertEquals(3, executedSql.size(), "demo-account.sql 应执行 sys_account 插入、password_hash 幂等回填与 sys_user 插入共 3 条语句");
         assertTrue(executedSql.get(0).contains("INSERT IGNORE INTO `sys_account`"));
-        assertTrue(executedSql.get(1).contains("INSERT IGNORE INTO `sys_user`"));
+        assertTrue(executedSql.get(1).contains("UPDATE `sys_account`"));
+        assertTrue(executedSql.get(2).contains("INSERT IGNORE INTO `sys_user`"));
+    }
+
+    @Test
+    void v4MigrationAddsPasswordHashColumnAndConfigDefaultsPasswordlessDemoOff() throws IOException {
+        Path v4 = MIGRATION_DIR.resolve("V4__sys_account_password_hash.sql");
+        assertTrue(Files.exists(v4), "应存在 Flyway V4 密码哈希增量迁移脚本");
+        String v4Sql = Files.readString(v4);
+        assertTrue(v4Sql.contains("ALTER TABLE `sys_account`"));
+        assertTrue(v4Sql.contains("ADD COLUMN `password_hash` varchar(128)"));
+
+        String config = Files.readString(EXAMPLE_CONFIG);
+        assertTrue(config.contains("passwordless-demo-enabled: ${NEVERMISS_AUTH_PASSWORDLESS_DEMO_ENABLED:false}"),
+                "application.example.yml 必须默认关闭免密演示开关");
+
+        if (Files.exists(COMPOSE_FILE)) {
+            String compose = Files.readString(COMPOSE_FILE);
+            assertTrue(compose.contains("NEVERMISS_AUTH_PASSWORDLESS_DEMO_ENABLED: ${NEVERMISS_AUTH_PASSWORDLESS_DEMO_ENABLED:-false}"),
+                    "docker-compose.yml 必须默认关闭免密演示开关");
+        }
     }
 
     @Test

@@ -341,6 +341,7 @@ void main() {
                   }),
                   onArchive: () async {
                     archived = true;
+                    return true;
                   },
                 ),
                 child: const Text('打开场景还原'),

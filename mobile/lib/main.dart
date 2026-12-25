@@ -21,33 +21,65 @@ void main() {
 class NeverMissApp extends StatelessWidget {
   const NeverMissApp({super.key});
 
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+  static final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'NeverMiss',
       debugShowCheckedModeBanner: false,
+      navigatorKey: navigatorKey,
+      scaffoldMessengerKey: scaffoldMessengerKey,
       theme: NmTheme.light(),
-      home: const _Bootstrap(),
+      home: _Bootstrap(
+        navigatorKey: navigatorKey,
+        scaffoldMessengerKey: scaffoldMessengerKey,
+      ),
     );
   }
 }
 
 /// 启动闸门：确认登录态后再决定进工作台还是登录页。
 class _Bootstrap extends StatefulWidget {
-  const _Bootstrap();
+  const _Bootstrap({
+    required this.navigatorKey,
+    required this.scaffoldMessengerKey,
+  });
+
+  final GlobalKey<NavigatorState> navigatorKey;
+  final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey;
 
   @override
   State<_Bootstrap> createState() => _BootstrapState();
 }
 
 class _BootstrapState extends State<_Bootstrap> {
-  final NmClient _client = NmClient();
+  late final NmClient _client = NmClient(
+    onUnauthorized: _handleUnauthorized,
+  );
   bool? _loggedIn;
 
   @override
   void initState() {
     super.initState();
     _check();
+  }
+
+  Future<void> _handleUnauthorized() async {
+    if (!mounted) return;
+    final wasLoggedIn = _loggedIn == true;
+    widget.navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    if (_loggedIn != false) {
+      setState(() => _loggedIn = false);
+    }
+    if (wasLoggedIn) {
+      widget.scaffoldMessengerKey.currentState?.showSnackBar(
+        const SnackBar(content: Text('登录状态已过期，请重新登录')),
+      );
+    }
   }
 
   Future<void> _check() async {

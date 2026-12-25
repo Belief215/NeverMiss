@@ -17,7 +17,10 @@ void main() {
   testWidgets('助理流式：中文增量不漏字、不乱码、有终止事件', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final client = NmClient();
-    final user = await AuthApi(client).loginByMobile(testMobile);
+    final user = await AuthApi(client).loginByMobile(
+      testMobile,
+      password: testPassword,
+    );
     await AuthStore.instance.saveLoginUser(user);
 
     final api = AssistantApi(client);
@@ -63,7 +66,10 @@ void main() {
   testWidgets('助理会话列表契约', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final client = NmClient();
-    final user = await AuthApi(client).loginByMobile(testMobile);
+    final user = await AuthApi(client).loginByMobile(
+      testMobile,
+      password: testPassword,
+    );
     await AuthStore.instance.saveLoginUser(user);
 
     final data = await AssistantApi(client).conversations();

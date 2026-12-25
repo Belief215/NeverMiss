@@ -353,13 +353,19 @@ public class GroupServiceImpl implements GroupService {
 
     /**
      * 获取洞察统计数据
-     * 包括：今日新增、待办的高优先级任务、已处理统计
+     * 包括：今日新增洞察、待办的高优先级任务（P0/P1）、累计已分析的原始消息数（raw_message.processed = 2）
      */
     @Override
     public InsightStatsVO getStats(List<Long> groupIds) {
         InsightStatsVO stats = new InsightStatsVO();
+        if (groupIds == null || groupIds.isEmpty()) {
+            stats.setTodayInsightCount(0L);
+            stats.setHighPriorityCount(0L);
+            stats.setProcessedMessageCount(0L);
+            return stats;
+        }
 
-        // 1. 统计今日新增
+        // 1. 统计今日新增洞察
         LambdaQueryWrapper<ExtractedItem> todayWrapper = new LambdaQueryWrapper<>();
         todayWrapper.in(ExtractedItem::getGroupId, groupIds)
                 .ge(ExtractedItem::getCreatedAt, LocalDate.now().atStartOfDay());
@@ -372,11 +378,11 @@ public class GroupServiceImpl implements GroupService {
                 .eq(ExtractedItem::getStatus, 0); // 0 为未完成
         stats.setHighPriorityCount(extractedItemMapper.selectCount(highPriorityWrapper));
 
-        // 3. 统计累计已处理
-        LambdaQueryWrapper<ExtractedItem> processedWrapper = new LambdaQueryWrapper<>();
-        processedWrapper.in(ExtractedItem::getGroupId, groupIds)
-                .eq(ExtractedItem::getStatus, 1); // 1 为已完成
-        stats.setProcessedMessageCount(extractedItemMapper.selectCount(processedWrapper));
+        // 3. 统计累计已分析的原始消息数（命中 raw_message.idx_group_status (group_id, processed)）
+        LambdaQueryWrapper<RawMessage> analyzedMessageWrapper = new LambdaQueryWrapper<>();
+        analyzedMessageWrapper.in(RawMessage::getGroupId, groupIds)
+                .eq(RawMessage::getProcessed, 2); // 2 为 AI 处理成功
+        stats.setProcessedMessageCount(rawMessageMapper.selectCount(analyzedMessageWrapper));
         return stats;
     }
 

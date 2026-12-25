@@ -19,10 +19,10 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await AuthStore.instance.clearLoginUser();
 
-    // 1) 真实登录接口
+    // 1) 真实登录接口（密码登录，免密默认关闭）
     final client = NmClient();
     final auth = AuthApi(client);
-    final user = await auth.loginByMobile(testMobile);
+    final user = await auth.loginByMobile(testMobile, password: testPassword);
     expect(user['accountId'], isNotNull, reason: '登录必须返回 accountId');
     expect('${user['token']}'.isNotEmpty, isTrue, reason: '登录必须返回 token');
 
