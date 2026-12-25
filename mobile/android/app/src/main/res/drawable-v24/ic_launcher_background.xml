@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NeverMiss Cobalt adaptive background (108x108 canonical viewport). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Base diagonal Cobalt gradient -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="13"
+                android:startY="6.5"
+                android:endX="95"
+                android:endY="101.5">
+                <item android:offset="0.0" android:color="#FF3B82F6" />
+                <item android:offset="0.48" android:color="#FF2563EB" />
+                <item android:offset="1.0" android:color="#FF1A3594" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft top-left ambient highlight -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="26"
+                android:centerY="19.5"
+                android:gradientRadius="62">
+                <item android:offset="0.0" android:color="#5793C5FD" />
+                <item android:offset="0.58" android:color="#1060A5FA" />
+                <item android:offset="1.0" android:color="#002563EB" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Subtle bottom-right indigo depth -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="91"
+                android:centerY="95"
+                android:gradientRadius="56">
+                <item android:offset="0.0" android:color="#4D312E81" />
+                <item android:offset="1.0" android:color="#001E3A8A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

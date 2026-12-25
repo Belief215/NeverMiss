@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bgGrad" x1="12%" y1="6%" x2="88%" y2="94%">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="48%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1A3594"/>
+    </linearGradient>
+    <radialGradient id="topGlow" cx="24%" cy="18%" r="58%">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.34"/>
+      <stop offset="58%" stop-color="#60A5FA" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="botDepth" cx="84%" cy="88%" r="52%">
+      <stop offset="0%" stop-color="#312E81" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pillarLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#DBEAFE" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="pillarRight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#EFF6FF" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#BFDBFE" stop-opacity="0.80"/>
+    </linearGradient>
+    <linearGradient id="diagRibbon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EEF4FF"/>
+    </linearGradient>
+    <filter id="markShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="2.0" flood-color="#0F172A" flood-opacity="0.20"/>
+    </filter>
+    <filter id="ribbonShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="1.3" stdDeviation="1.5" flood-color="#1E3A8A" flood-opacity="0.34"/>
+    </filter>
+    <filter id="sparkGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="1.6" flood-color="#BAE6FD" flood-opacity="0.52"/>
+    </filter>
+  </defs>
+  <rect x="0" y="0" width="108" height="108" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="108" height="108" fill="url(#topGlow)"/>
+  <rect x="0" y="0" width="108" height="108" fill="url(#botDepth)"/>
+  <g filter="url(#markShadow)">
+    <rect x="33.5" y="34.5" width="9.6" height="39.0" rx="4.8" fill="url(#pillarLeft)"/>
+    <rect x="64.9" y="49.5" width="9.6" height="24.0" rx="4.8" fill="url(#pillarRight)"/>
+    <line x1="38.3" y1="39.3" x2="69.7" y2="68.7"
+          stroke="url(#diagRibbon)" stroke-width="9.6" stroke-linecap="round"
+          filter="url(#ribbonShadow)"/>
+    <path d="M 69.7 29.2
+             C 70.35 34.15 72.15 35.95 77.3 36.8
+             C 72.15 37.65 70.35 39.45 69.7 44.4
+             C 69.05 39.45 67.25 37.65 62.1 36.8
+             C 67.25 35.95 69.05 34.15 69.7 29.2 Z"
+          fill="#FFFFFF" filter="url(#sparkGlow)"/>
+  </g>
+</svg>

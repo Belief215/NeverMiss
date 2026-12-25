@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NeverMiss sculpted "N" signal ribbon + crowning 4-point AI spark (strictly inside 66dp safe zone). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle ambient drop shadow under mark -->
+    <path
+        android:fillColor="#290F172A"
+        android:pathData="M38.3,36.2 A4.8,4.8 0 0,1 43.1,41.0 V70.4 A4.8,4.8 0 0,1 38.3,75.2 A4.8,4.8 0 0,1 33.5,70.4 V41.0 A4.8,4.8 0 0,1 38.3,36.2 Z" />
+    <path
+        android:fillColor="#290F172A"
+        android:pathData="M69.7,51.2 A4.8,4.8 0 0,1 74.5,56.0 V70.4 A4.8,4.8 0 0,1 69.7,75.2 A4.8,4.8 0 0,1 64.9,70.4 V56.0 A4.8,4.8 0 0,1 69.7,51.2 Z" />
+
+    <!-- Left vertical pillar: x=33.5..43.1, y=34.5..73.5, rx=4.8 -->
+    <path android:pathData="M38.3,34.5 A4.8,4.8 0 0,1 43.1,39.3 V68.7 A4.8,4.8 0 0,1 38.3,73.5 A4.8,4.8 0 0,1 33.5,68.7 V39.3 A4.8,4.8 0 0,1 38.3,34.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="38.3"
+                android:startY="34.5"
+                android:endX="38.3"
+                android:endY="73.5">
+                <item android:offset="0.0" android:color="#EBFFFFFF" />
+                <item android:offset="1.0" android:color="#C7DBEAFE" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Right vertical pillar: x=64.9..74.5, y=49.5..73.5, rx=4.8 -->
+    <path android:pathData="M69.7,49.5 A4.8,4.8 0 0,1 74.5,54.3 V68.7 A4.8,4.8 0 0,1 69.7,73.5 A4.8,4.8 0 0,1 64.9,68.7 V54.3 A4.8,4.8 0 0,1 69.7,49.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="69.7"
+                android:startY="49.5"
+                android:endX="69.7"
+                android:endY="73.5">
+                <item android:offset="0.0" android:color="#F0EFF6FF" />
+                <item android:offset="1.0" android:color="#CCBFDBFE" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Folded ribbon depth shadow underneath diagonal bridge -->
+    <path
+        android:pathData="M38.3,40.7 L69.7,70.1"
+        android:strokeColor="#401E3A8A"
+        android:strokeWidth="10.2"
+        android:strokeLineCap="round" />
+
+    <!-- Primary crisp diagonal signal bridge -->
+    <path
+        android:pathData="M38.3,39.3 L69.7,68.7"
+        android:strokeWidth="9.6"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="34"
+                android:startY="35"
+                android:endX="74"
+                android:endY="73">
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="1.0" android:color="#FFEEF4FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle glow behind crowning AI spark -->
+    <path
+        android:fillColor="#2EBAE6FD"
+        android:pathData="M69.7,27.8 C70.5,33.7 72.5,35.7 78.7,36.8 C72.5,37.9 70.5,39.9 69.7,45.8 C68.9,39.9 66.9,37.9 60.7,36.8 C66.9,35.7 68.9,33.7 69.7,27.8 Z" />
+
+    <!-- Crowning 4-point AI signal spark centered at (69.7, 36.8) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M69.7,29.2 C70.35,34.15 72.15,35.95 77.3,36.8 C72.15,37.65 70.35,39.45 69.7,44.4 C69.05,39.45 67.25,37.65 62.1,36.8 C67.25,35.95 69.05,34.15 69.7,29.2 Z" />
+</vector>
