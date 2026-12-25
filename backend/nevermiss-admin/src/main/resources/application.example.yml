@@ -54,9 +54,11 @@ feishu:
   message:
     enabled: ${FEISHU_MESSAGE_ENABLED:true}
 
+# 默认关闭 MyBatis-Plus 控制台 SQL 明文日志（避免将 Webhook 密钥、私聊正文与手机号打印至 stdout）。
+# 本地开发如需临时排查 SQL，可通过环境变量显式覆盖 NEVERMISS_MYBATIS_LOG_IMPL。
 mybatis-plus:
   configuration:
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: ${NEVERMISS_MYBATIS_LOG_IMPL:org.apache.ibatis.logging.nologging.NoLoggingImpl}
 
 # MinIO 对象存储。access-key / secret-key 从环境变量读取。
 minio:

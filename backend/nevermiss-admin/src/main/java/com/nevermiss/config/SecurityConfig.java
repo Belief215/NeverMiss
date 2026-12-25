@@ -68,11 +68,11 @@ public class SecurityConfig {
                         auth.requestMatchers(OPENAPI_PATHS).authenticated();
                     }
 
-                    auth.requestMatchers("/ws/**", "/app/**", "/topic/**", "/group/**").permitAll();
                     // /webhooks/inbound/** 仅放行 POST 绕过用户 JWT，业务层执行 Fail-closed HMAC-SHA256 验签与防重放校验。
                     auth.requestMatchers(HttpMethod.POST, "/webhooks/inbound/**").permitAll();
-                    // /internal/** is guarded by ServiceTokenFilter (fail-closed), not by user JWT.
-                    auth.requestMatchers("/internal/**").permitAll();
+                    // /internal/** 与 /api/admin/** 均由 ServiceTokenFilter 执行 Fail-closed X-Service-Token 校验，
+                    // 并授予 ROLE_SERVICE_ADMIN；普通用户 JWT 无法越权访问跨租户死信运维接口。
+                    auth.requestMatchers("/internal/**", "/api/admin/**").hasRole("SERVICE_ADMIN");
                     // Spring dispatches async/servlet errors to /error, and SseEmitter completion
                     // triggers an internal ASYNC dispatch after the initial REQUEST was already
                     // authenticated. Permitting ASYNC/ERROR dispatches prevents post-commit
@@ -81,8 +81,8 @@ public class SecurityConfig {
                     auth.requestMatchers("/error").permitAll();
                     auth.anyRequest().authenticated();
                 })
-                .addFilterBefore(serviceTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(serviceTokenFilter, JwtAuthenticationFilter.class)
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable());
 
