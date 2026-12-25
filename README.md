@@ -1,21 +1,17 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/banner-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="./assets/banner-light.svg" />
-  <img alt="NeverMiss 智群闪醒 — 开源自托管 AI 群聊工作台" src="./assets/banner-light.svg" width="880" />
-</picture>
+<img src="./assets/logo.svg" alt="NeverMiss Logo" width="96" height="96" />
 
-<br />
+<h1>NeverMiss · 智群闪醒</h1>
+
+<p>
+  <strong>开源自托管 AI 群聊工作台</strong> — 把飞书与通用 Webhook 群聊噪音，自动收敛为可执行的任务、日程、文件线索与每日简报。
+</p>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Belief215/NeverMiss/ci.yml?branch=main&style=flat-square&label=CI&color=2563EB&labelColor=0F172A)](https://github.com/Belief215/NeverMiss/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/release-v0.1.0-2563EB?style=flat-square&labelColor=0F172A)](./CHANGELOG.md)
 [![Self-Hosted](https://img.shields.io/badge/deploy-Self--Hosted-1D4ED8?style=flat-square&labelColor=0F172A)](#定位与安全边界v010-开源自托管)
 [![License](https://img.shields.io/badge/license-Apache--2.0-334155?style=flat-square&labelColor=0F172A)](./LICENSE)
-
-<p>
-  <strong>把飞书与通用 Webhook 群聊噪音，自动收敛为可执行的任务、日程、文件线索与每日简报。</strong>
-</p>
 
 <p>
   <a href="#界面预览纯合成演示数据">界面预览</a> ·
@@ -185,8 +181,7 @@ flutter pub get
 ```text
 NeverMiss/
 ├── assets/
-│   ├── banner-light.svg      # README 浅色主题矢量头图
-│   ├── banner-dark.svg       # README 深色主题矢量头图
+│   ├── logo.svg              # 项目品牌矢量图标（钴蓝 N + ✦）
 │   └── screenshots/          # 纯合成演示截图（无任何真实数据）
 ├── backend/
 │   └── nevermiss-admin/      # Spring Boot 后端服务、Dockerfile、Flyway V1-V4 与合成种子
