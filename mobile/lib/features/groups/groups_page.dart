@@ -7,6 +7,7 @@ import '../../core/nm_client.dart';
 import '../../core/page_cache.dart';
 import '../../models/nm_models.dart';
 import '../../ui/nm_motion.dart';
+import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
 
@@ -291,29 +292,38 @@ class _GroupsPageState extends State<GroupsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     return NmPage(
+      onRefresh: _load,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _header(),
           _sourceHealth(),
-          const SizedBox(height: 16),
+          const SizedBox(height: NmSpace.xl),
           _activeSection(),
           if (_inactiveGroups.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: NmSpace.xl),
             _inactiveSection(),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: NmSpace.xl),
           _distributionCard(),
-          const SizedBox(height: 16),
-          const NmInfoCard(
-            icon: Icons.groups_outlined,
-            accent: NmTokens.blue600,
-            title: '群组接收管理',
-            description: '当前来源列表来自已绑定平台身份。关闭接收后，后端仍会处理数据，'
-                '但当前客户端不再展示该群结果。',
+          SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                NmSpace.md,
+                NmSpace.lg,
+                NmSpace.md,
+                NmSpace.md,
+              ),
+              child: Text(
+                '关闭接收仅隐藏当前客户端展示，不会停止组织侧采集与处理',
+                textAlign: TextAlign.center,
+                style: NmTextStyles.caption.copyWith(color: c.inkPlaceholder),
+              ),
+            ),
           ),
-          const SizedBox(height: 16),
         ],
       ),
     );

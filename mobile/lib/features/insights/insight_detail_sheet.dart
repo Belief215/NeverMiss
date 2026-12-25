@@ -8,29 +8,37 @@ import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
 
-/// 洞察详情抽屉（场景还原，M4-2a：纳入 `NmBottomSheet` 统一窗口与侧滑返回规范）。
+/// 洞察详情抽屉（场景还原，纳入 `NmBottomSheet` 统一窗口与侧滑返回规范）。
 ///
-/// 按需调用 `/insight/tasks/{id}/context`，以克制现代聊天气泡还原来源上下文。
+/// 按需调用 `/insight/tasks/{id}/context`，以克制现代聊天气泡还原来源上下文；
+/// 提供可选的 [onArchive] 回调，在详情头部承接无障碍/非手势的「标记处理」入口。
 class InsightDetailSheet extends StatefulWidget {
   const InsightDetailSheet({
     super.key,
     required this.client,
     required this.insight,
+    this.onArchive,
   });
 
   final NmClient client;
   final ExtractedItem insight;
+  final Future<void> Function()? onArchive;
 
   static Future<void> show(
     BuildContext context, {
     required NmClient client,
     required ExtractedItem insight,
+    Future<void> Function()? onArchive,
   }) {
     return NmBottomSheet.show<void>(
       context,
       heightFactor: 0.78,
       backgroundColor: context.nmColors.surfaceCanvas,
-      child: InsightDetailSheet(client: client, insight: insight),
+      child: InsightDetailSheet(
+        client: client,
+        insight: insight,
+        onArchive: onArchive,
+      ),
     );
   }
 
@@ -42,6 +50,7 @@ class _InsightDetailSheetState extends State<InsightDetailSheet> {
   late final InsightApi _api = InsightApi(widget.client);
 
   bool _loading = true;
+  bool _archiving = false;
   String _error = '';
   List<Map<String, dynamic>> _messages = const [];
 
@@ -79,8 +88,21 @@ class _InsightDetailSheetState extends State<InsightDetailSheet> {
     }
   }
 
+  Future<void> _handleArchive() async {
+    final cb = widget.onArchive;
+    if (cb == null || _archiving) return;
+    setState(() => _archiving = true);
+    try {
+      await cb();
+      if (mounted) Navigator.of(context).maybePop();
+    } finally {
+      if (mounted) setState(() => _archiving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     final groupName = widget.insight.groupName.isEmpty
         ? '未知群聊'
         : widget.insight.groupName;
@@ -89,6 +111,31 @@ class _InsightDetailSheetState extends State<InsightDetailSheet> {
         NmSheetHeader(
           title: '场景还原',
           subtitle: groupName,
+          trailing: widget.onArchive == null
+              ? null
+              : TextButton.icon(
+                  onPressed: _archiving ? null : _handleArchive,
+                  icon: Icon(
+                    Icons.check_rounded,
+                    size: 15,
+                    color: _archiving ? c.inkMuted : c.brand,
+                  ),
+                  label: Text(
+                    _archiving ? '处理中…' : '标记处理',
+                    style: NmTextStyles.label.copyWith(
+                      color: _archiving ? c.inkMuted : c.brand,
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    backgroundColor: c.brandSoft,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 34),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+                      side: BorderSide(color: c.brandBorder),
+                    ),
+                  ),
+                ),
         ),
         Expanded(child: _body()),
       ],
@@ -185,8 +232,12 @@ class _InsightDetailSheetState extends State<InsightDetailSheet> {
             color: isMe ? c.brandSoft : c.surfaceCard,
             border: Border.all(color: isMe ? c.brandBorder : c.borderHairline),
             borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(isMe ? NmTokens.radiusMd : NmTokens.radiusXs),
-              topRight: Radius.circular(isMe ? NmTokens.radiusXs : NmTokens.radiusMd),
+              topLeft: Radius.circular(
+                isMe ? NmTokens.radiusMd : NmTokens.radiusXs,
+              ),
+              topRight: Radius.circular(
+                isMe ? NmTokens.radiusXs : NmTokens.radiusMd,
+              ),
               bottomLeft: const Radius.circular(NmTokens.radiusMd),
               bottomRight: const Radius.circular(NmTokens.radiusMd),
             ),

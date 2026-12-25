@@ -1,74 +1,69 @@
 part of 'settings_page.dart';
 
 extension _SettingsDialogs on _SettingsPageState {
-  /// 选择下载目录。
+  /// 设置下载位置（M4-2b：纳入 `NmDialog.show` 统一居中模态规范）。
   ///
-  /// 用输入框而不是系统目录选择器：应用专属目录下系统选择器能选到的地方
-  /// 未必可写，而引入目录选择器需要额外依赖（本轮只批准了 path_provider）。
+  /// 文本控制器由私有 StatefulWidget 持有，避免退场动画未完成前提前 dispose。
   Future<void> _editDownloadDir() async {
-    final controller = TextEditingController(text: _downloadDir ?? '');
-    final result = await showDialog<String?>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('设置下载位置'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _defaultDownloadDir.isEmpty
-                  ? '留空则使用默认目录。'
-                  : '留空则使用默认目录：\n$_defaultDownloadDir',
-              style: const TextStyle(fontSize: 12, color: NmTokens.textMuted),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: '自定义目录绝对路径',
-                isDense: true,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(''),
-            child: const Text('恢复默认'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('保存'),
-          ),
-        ],
+    var draft = _downloadDir ?? '';
+    final c = context.nmColors;
+
+    final result = await NmDialog.show<String?>(
+      context,
+      title: '设置下载位置',
+      subtitle: _defaultDownloadDir.isEmpty
+          ? '留空则使用默认目录。'
+          : '留空则使用默认目录：\n$_defaultDownloadDir',
+      content: _DownloadDirInput(
+        initialValue: draft,
+        onChanged: (value) => draft = value,
+        onSubmitted: (value) => Navigator.of(context).pop(value),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          style: TextButton.styleFrom(
+            foregroundColor: c.inkSecondary,
+            minimumSize: const Size(0, NmTokens.touchTarget),
+          ),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(''),
+          style: TextButton.styleFrom(
+            foregroundColor: c.brand,
+            minimumSize: const Size(0, NmTokens.touchTarget),
+          ),
+          child: const Text('恢复默认'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(draft),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(72, NmTokens.touchTarget),
+          ),
+          child: const Text('保存'),
+        ),
+      ],
     );
-    controller.dispose();
     if (result == null || !mounted) return;
 
     final accountId = AuthStore.instance.accountIdSync;
     final ok = await DownloadPreferencesStore.write(accountId, result);
     if (!mounted) return;
     if (!ok) {
-      // 不伪报成功：写失败就让用户知道，并保留原值。
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('下载位置保存失败')),
       );
       return;
     }
-    _update(() => _downloadDir = (result.trim().isEmpty ? null : result.trim()));
+    _update(
+      () => _downloadDir = (result.trim().isEmpty ? null : result.trim()),
+    );
   }
 
-  /// 数据使用说明抽屉。五段边界与 H5 `SettingsDataUsageSheet` 逐条一致。
+  /// 数据使用说明抽屉（M4-2b：纳入 `NmBottomSheet.showCompact` 统一窗口规范）。
   ///
-  /// 这些文案是产品对用户的**事实承诺**，不能自行改写或省略：
-  /// 特别是"不抽取文件正文"与"退出登录不删除对话记录"两句，
-  /// 改错会直接造成用户对数据边界的误解。
+  /// 五段边界文案为产品对用户的事实承诺，逐字保留不得改写或省略。
   Future<void> _showDataUsage() async {
     const sections = <(String, String)>[
       ('本机偏好', 'AI 展示偏好保存在当前设备，并按账号区分，不会同步到其他设备。'),
@@ -78,95 +73,157 @@ extension _SettingsDialogs on _SettingsPageState {
       ('对话记录', '对话记录保存在服务端。退出登录不会删除记录；会话删除在助理页管理。'),
     ];
 
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: NmTokens.bgCard,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(NmTokens.radius2xl)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
+    await NmBottomSheet.showCompact<void>(
+      context,
+      child: Builder(
+        builder: (sheetCtx) {
+          final c = sheetCtx.nmColors;
+          return Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: NmTokens.borderLight,
-                    borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+              const NmSheetHeader(
+                title: '数据使用说明',
+                subtitle: '模型、文件与对话的处理边界',
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  physics: NmScrollPhysics.bouncing,
+                  padding: const EdgeInsets.fromLTRB(
+                    NmSpace.lg,
+                    NmSpace.md,
+                    NmSpace.lg,
+                    NmSpace.lg,
                   ),
-                ),
-              ),
-              const Text(
-                '数据使用说明',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: NmTokens.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 14),
-              for (final (title, text) in sections)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: NmTokens.textPrimary,
+                      for (var i = 0; i < sections.length; i++)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            bottom: i == sections.length - 1 ? 0 : NmSpace.md,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                sections[i].$1,
+                                style: NmTextStyles.bodyStrong.copyWith(
+                                  fontSize: 13.5,
+                                  color: c.inkPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: NmSpace.xxs),
+                              Text(
+                                sections[i].$2,
+                                style: NmTextStyles.body.copyWith(
+                                  fontSize: 13,
+                                  height: 1.65,
+                                  color: c.inkSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        text,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          height: 1.7,
-                          color: NmTokens.textSecondary,
-                        ),
-                      ),
                     ],
                   ),
                 ),
+              ),
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
-  /// 退出确认。对齐 H5 `SmartModal`：标题「退出当前账号？」、
-  /// 说明「云端记录将保留。」、动作「取消 / 退出」。
+  /// 退出确认弹窗（M4-2b：纳入 `NmDialog.show` 统一居中模态规范）。
   Future<void> _confirmLogout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('退出当前账号？'),
-        content: const Text('云端记录将保留。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
+    final c = context.nmColors;
+    final confirmed = await NmDialog.show<bool>(
+      context,
+      title: '退出当前账号？',
+      subtitle: '云端记录将保留。',
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          style: TextButton.styleFrom(
+            foregroundColor: c.inkSecondary,
+            minimumSize: const Size(64, NmTokens.touchTarget),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(foregroundColor: NmTokens.red600),
-            child: const Text('退出'),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          style: FilledButton.styleFrom(
+            backgroundColor: c.danger,
+            foregroundColor: c.inkInverse,
+            minimumSize: const Size(76, NmTokens.touchTarget),
           ),
-        ],
-      ),
+          child: const Text('退出'),
+        ),
+      ],
     );
     if (confirmed == true) await _logout();
+  }
+}
+
+class _DownloadDirInput extends StatefulWidget {
+  const _DownloadDirInput({
+    required this.initialValue,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  final String initialValue;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  State<_DownloadDirInput> createState() => _DownloadDirInputState();
+}
+
+class _DownloadDirInputState extends State<_DownloadDirInput> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialValue,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.nmColors;
+    return TextField(
+      controller: _controller,
+      autofocus: true,
+      style: TextStyle(fontSize: 14, color: c.inkPrimary),
+      decoration: InputDecoration(
+        hintText: '自定义目录绝对路径',
+        hintStyle: TextStyle(fontSize: 13.5, color: c.inkPlaceholder),
+        filled: true,
+        fillColor: c.surfaceSubtle,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+          borderSide: BorderSide(color: c.borderHairline),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+          borderSide: BorderSide(color: c.borderHairline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+          borderSide: BorderSide(color: c.brand, width: 1.5),
+        ),
+      ),
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
+    );
   }
 }

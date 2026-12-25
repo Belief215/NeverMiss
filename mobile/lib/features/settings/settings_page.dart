@@ -10,6 +10,7 @@ import '../../core/download_service.dart';
 import '../../core/nm_client.dart';
 import '../../core/page_cache.dart';
 import '../../core/preferences_store.dart';
+import '../../ui/nm_bottom_sheet.dart';
 import '../../ui/nm_motion.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
@@ -237,25 +238,23 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return NmPage(
+      onRefresh: _load,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _header(),
           _accountCard(),
-          const SizedBox(height: 24),
+          const SizedBox(height: NmSpace.xl),
           _aiPreferencePanel(),
-          const SizedBox(height: 20),
+          const SizedBox(height: NmSpace.xl),
           _downloadPanel(),
-          const SizedBox(height: 20),
+          const SizedBox(height: NmSpace.xl),
           _boundaryPanel(),
-          const SizedBox(height: 20),
+          const SizedBox(height: NmSpace.xl),
           _logoutZone(),
-          const SizedBox(height: 16),
-          // 说明卡移到底部，与首页 / 洞察页的页面说明卡位置一致。
+          const SizedBox(height: NmSpace.lg),
           _boundaryNote(),
-          const SizedBox(height: 8),
           _versionBox(),
-          const SizedBox(height: 16),
         ],
       ),
     );
