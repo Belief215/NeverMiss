@@ -169,11 +169,19 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
     SysUser selectUserWithGroupCount(@Param("userId") Long userId);
 
     /**
-     * 查询用户名称通过OpenID
+     * 按平台类型 + OpenID 精确查询用户名称（防止多平台同 openId 串人或抛 TooManyResultsException）。
+     */
+    @Select("SELECT nickname FROM sys_user WHERE platform_type = #{platformType} AND open_id = #{openId} LIMIT 1")
+    String getUserNameByPlatformAndOpenId(
+            @Param("platformType") Integer platformType,
+            @Param("openId") String openId);
+
+    /**
+     * 查询用户名称通过OpenID（兼容旧调用方，带 LIMIT 1 兜底）
      *
      * @param openId OpenID
      * @return 用户名称
      */
-    @Select("SELECT nickname FROM sys_user WHERE open_id = #{openId}")
+    @Select("SELECT nickname FROM sys_user WHERE open_id = #{openId} LIMIT 1")
     String getUserNameByOpenId(@Param("openId") String openId);
 }

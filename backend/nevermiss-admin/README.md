@@ -253,6 +253,41 @@ cp src/main/resources/application.example.yml src/main/resources/application.yml
 
 关键环境变量见 `application.example.yml`（含 `NEVERMISS_DB_PASSWORD`、`NEVERMISS_JWT_SECRET`、`NEVERMISS_SERVICE_TOKEN`、`FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`）。
 
+## 统一消息入站地基与通用 Webhook（M5）
+
+后端采用**通用 Webhook 为入站地基、飞书等第三方平台为适配对象**的统一消息模型架构：
+
+- **统一消息模型与消费管线**：所有消息源经 `InboundMessageAdapter<T>` 规范化为 `NormalizedInboundMessage`，投递至统一 Redis Stream（`nevermiss:inbound:stream`，由 `InboundMessageGateway` / `InboundMessageConsumer` / `InboundMessageProcessor` 统一执行 L1 过滤、幂等去重与 `raw_message` 落库，复用下游 `AiTaskDispatchJob` -> Python AI -> `extracted_item` 全链路）；历史 `feishu:message:stream` 仅保留只读兼容排空消费，滚动升级零丢消息。
+- **平台资源下载抽象**：`PlatformResourceDownloader` + `PlatformResourceDownloaderRegistry` 按 `PlatformType` 动态路由附件下载，按 `PlatformType.slug` 构造对象存储前缀，消除多处飞书硬编码。
+- **Webhook 来源管理接口（JWT 鉴权）**：
+  - `POST /group-sources/webhooks`：创建入站来源，同步生成账号下的 `Webhook` 平台身份、`sys_group` 与默认开启监控的 `sys_user_group_relation`，仅此一次返回明文 `signingSecret`（256-bit 随机密钥）。
+  - `GET /group-sources/webhooks`：列出当前账号的 Webhook 来源（仅返回脱敏摘要 `secretPreview`，永不暴露明文密钥）。
+  - `POST /group-sources/webhooks/{sourceId}/rotate-secret`：支持宽限期双密钥平滑轮换（`gracePeriodMinutes` 默认 60 分钟，设为 `0` 立即作废旧密钥），仅本次返回新明文密钥。
+  - `PUT /group-sources/webhooks/{sourceId}/status`：启用或禁用来源（同步联动 `sys_group.status`）。
+- **外部入站投递端点（Fail-closed HMAC-SHA256）**：
+  - 端点：`POST /webhooks/inbound/{sourceKey}`（`SecurityConfig` 仅对 `POST` 放行绕过用户 JWT，业务层严格校验总开关、来源启用态、体积上限、防重放时间戳与常量时间 HMAC-SHA256 签名，失败返回真实 HTTP `401`/`400`/`403`/`413`）。
+  - 请求头：
+    - `X-NeverMiss-Timestamp`：Unix Epoch 秒级时间戳（默认容差 `±300s`）。
+    - `X-NeverMiss-Signature`：`sha256=<hex(HMAC-SHA256(secret, timestamp + "." + rawBody))>`。
+  - 请求体示例：
+
+```json
+{
+  "messageId": "ext-msg-001",
+  "text": "请在明天下午三点前提交 M5 联调验收报告，优先级 P1，负责人张三",
+  "senderId": "ci-bot",
+  "senderName": "研发机器人"
+}
+```
+
+| 配置项（`application.yml`） | 环境变量 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `nevermiss.ingestion.stream-key` | `NEVERMISS_INGESTION_STREAM_KEY` | `nevermiss:inbound:stream` | 统一入站 Redis Stream Key（Webhook 与飞书共用）。 |
+| `nevermiss.webhook.enabled` | `NEVERMISS_WEBHOOK_ENABLED` | `true` | Webhook 入站总开关，关闭时返回 HTTP `403`。 |
+| `nevermiss.webhook.timestamp-tolerance-seconds` | `NEVERMISS_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS` | `300` | 防重放时间戳容差窗口（秒）。 |
+| `nevermiss.webhook.default-rotation-grace-minutes` | `NEVERMISS_WEBHOOK_DEFAULT_ROTATION_GRACE_MINUTES` | `60` | 密钥轮换默认宽限期（分钟）；`0` 表示立即作废旧密钥。 |
+| `nevermiss.webhook.max-payload-bytes` | `NEVERMISS_WEBHOOK_MAX_PAYLOAD_BYTES` | `262144` | 单次 Webhook 请求体最大字节数（默认 256 KB），超限返回 HTTP `413`。 |
+
 ## 安全基线配置（CORS / Actuator / Swagger）
 
 所有暴露面均采用 **fail-closed** 默认策略，可通过 `application.yml` 或环境变量显式覆盖：

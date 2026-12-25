@@ -16,6 +16,9 @@ public class RedisConfig {
     @Value("${spring.data.redis.port}")
     private int port;
 
+    @Value("${spring.data.redis.database:0}")
+    private int database;
+
 
     @Bean
     public RedissonClient redissonClient() {
@@ -25,9 +28,9 @@ public class RedisConfig {
         String redisAddress = "redis://" + host + ":" + port;
         config.useSingleServer()
                 .setAddress(redisAddress)
-                .setDatabase(0); // 使用0号库存（当安装并启动一个 Redis 服务器时，它会自动为你创建 16 个逻辑数据库）
+                .setDatabase(database);
 
-        System.out.println("Redisson 正在连接: " + redisAddress); // 打印日志方便调试
+        System.out.println("Redisson 正在连接: " + redisAddress + " (db=" + database + ")");
         return Redisson.create(config);
     }
 }

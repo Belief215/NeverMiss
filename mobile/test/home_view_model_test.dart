@@ -86,6 +86,12 @@ void main() {
       expect(platformVisualOf('企微').label, '企');
     });
 
+    test('3 / Webhook → W', () {
+      expect(platformVisualOf(3).label, 'W');
+      expect(platformVisualOf('Webhook').label, 'W');
+      expect(platformVisualOf('webhook').label, 'W');
+    });
+
     test('未知 → 群', () {
       expect(platformVisualOf(null).label, '群');
       expect(platformVisualOf('').label, '群');

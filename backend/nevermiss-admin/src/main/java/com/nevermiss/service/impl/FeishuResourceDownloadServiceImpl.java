@@ -3,9 +3,11 @@ package com.nevermiss.service.impl;
 import cn.hutool.http.ContentType;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.nevermiss.common.enums.PlatformType;
 import com.nevermiss.model.entity.SysFile;
 import com.nevermiss.service.FeishuResourceDownloadService;
 import com.nevermiss.service.model.DownloadedFileResource;
+import com.nevermiss.service.resource.PlatformResourceDownloader;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -28,7 +30,12 @@ import java.util.Optional;
  * 采用零拷贝/极低内存的 InputStream 管道模式，支撑超大文件的极速穿透。
  */
 @Service
-public class FeishuResourceDownloadServiceImpl implements FeishuResourceDownloadService {
+public class FeishuResourceDownloadServiceImpl implements FeishuResourceDownloadService, PlatformResourceDownloader {
+
+    @Override
+    public PlatformType supportedPlatform() {
+        return PlatformType.FEISHU;
+    }
 
     private static final String FEISHU_API_BASE = "https://open.feishu.cn";
     //飞书自建应用获取内部租户凭证的固定路由

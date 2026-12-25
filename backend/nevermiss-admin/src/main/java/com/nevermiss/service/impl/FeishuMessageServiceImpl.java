@@ -24,6 +24,10 @@ import com.lark.oapi.service.im.v1.model.ListMember;
 import com.lark.oapi.service.im.v1.model.P2ChatMemberBotAddedV1;
 import com.lark.oapi.service.im.v1.model.P2MessageReceiveV1;
 import com.lark.oapi.ws.Client;
+import com.nevermiss.common.enums.PlatformType;
+import com.nevermiss.ingestion.InboundMessageGateway;
+import com.nevermiss.ingestion.NormalizedInboundMessage;
+import com.nevermiss.ingestion.feishu.FeishuMessageAdapter;
 import com.nevermiss.model.dto.GroupCreateDTO;
 import com.nevermiss.model.dto.UserGroupRelationCreateDTO;
 import com.nevermiss.model.entity.SysGroup;
@@ -36,30 +40,25 @@ import com.nevermiss.model.vo.GroupVO;
 import com.nevermiss.service.FeishuMessageService;
 import com.nevermiss.service.GroupService;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.redisson.api.RStream;
-import org.redisson.api.RedissonClient;
-import org.redisson.api.stream.StreamAddArgs;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 飞书消息与事件核心接入服务
- * 职责：
- * 1. 监听飞书的实时事件（WebSocket长连接）
- * 2. 处理群聊信息同步、人员同步
- * 3. 接收聊天消息，并作为"生产者"将元数据丢入 Redis Stream，实现削峰填谷
+ * 飞书平台适配服务（统一入站地基的适配对象之一）。
+ *
+ * <p>职责收敛为：
+ * 1. 维护飞书 WebSocket 长连接事件监听；
+ * 2. 同步飞书群聊与群成员通讯录档案；
+ * 3. 通过 {@link FeishuMessageAdapter} 将飞书消息适配为 {@link NormalizedInboundMessage}，
+ *    并投递至统一入站网关 {@link InboundMessageGateway}。
  */
 @Service
 public class FeishuMessageServiceImpl implements FeishuMessageService {
 
-    // Redis 消息队列的 Topic 名称，消费者侧会监听这个 Key
-    private static final String STREAM_KEY = "feishu:message:stream";
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private final FeishuMessageAdapter feishuMessageAdapter = new FeishuMessageAdapter();
 
     @Value("${feishu.app-id}")
     private String appId;
@@ -68,7 +67,7 @@ public class FeishuMessageServiceImpl implements FeishuMessageService {
     private String appSecret;
 
     @Autowired
-    private RedissonClient redissonClient;
+    private InboundMessageGateway inboundMessageGateway;
 
     @Autowired
     private SysGroupMapper sysGroupMapper;
@@ -132,18 +131,15 @@ public class FeishuMessageServiceImpl implements FeishuMessageService {
                 }
             })
 
-            //接收到新消息事件 (系统最核心的数据源)
+            // 接收到新消息事件：通过 FeishuMessageAdapter 规范化后投递至统一入站网关
             .onP2MessageReceiveV1(new ImService.P2MessageReceiveV1Handler() {
                 @Override
                 public void handle(P2MessageReceiveV1 event) {
-                    Map<String, String> entries = buildMessageStreamEntries(
+                    NormalizedInboundMessage normalized = feishuMessageAdapter.adapt(
                             event.getEvent().getMessage(),
                             event.getEvent().getSender()
                     );
-                    // 将轻量级的元数据丢入 Redis Stream
-                    // 由消费者去异步拉取、存库以及下载文件
-                    RStream<String, String> redissonStream = redissonClient.getStream(STREAM_KEY);
-                    redissonStream.add(StreamAddArgs.entries(entries));
+                    inboundMessageGateway.publish(normalized);
                 }
             })
             .build();
@@ -164,93 +160,21 @@ public class FeishuMessageServiceImpl implements FeishuMessageService {
      * 从机器人入群事件载荷中提取必填 chatId（缺失或为空时失败）。
      */
     String extractBotAddedChatId(Object eventPayload) {
-        JsonNode eventNode = OBJECT_MAPPER.valueToTree(eventPayload);
-        return requireText(eventNode, "chatId");
+        return feishuMessageAdapter.extractBotAddedChatId(eventPayload);
     }
 
     /**
-     * 将飞书消息与发送者载荷解析为写入 Redis Stream 的字段 Map。
-     * 必填字段（messageId / tenantKey / senderId.openId / chatId）缺失时显式抛错。
+     * 将飞书消息与发送者载荷适配为统一入站模型的 Stream 字段 Map（保留包内入口兼容单测）。
      */
     Map<String, String> buildMessageStreamEntries(Object messagePayload, Object senderPayload) {
-        JsonNode messageJson = OBJECT_MAPPER.valueToTree(messagePayload);
-        JsonNode senderJson = OBJECT_MAPPER.valueToTree(senderPayload);
-        String rawContent = optText(messageJson, "content", "{}");
-        JsonNode contentJson = parseContent(rawContent);
-
-        // 提取核心元数据（必填字段缺失即失败）
-        String messageId = requireText(messageJson, "messageId");
-        String tenantId = requireText(senderJson, "tenantKey");
-        String senderOpenId = requireText(requireObject(senderJson, "senderId"), "openId");
-        String chatId = requireText(messageJson, "chatId");
-        String messageType = optText(messageJson, "messageType", "text");
-        String parentId = optText(messageJson, "parentId", ""); // 飞书盖楼回复的关联ID
-
-        // 提取多模态数据 (文本/图片/文件)
-        String text = optText(contentJson, "text", null);
-        String imageKey = optText(contentJson, "image_key", null);
-        String fileKey = optText(contentJson, "file_key", null);
-        String fileName = optText(contentJson, "file_name", null);
-
-        // 组装要发送到 Redis Stream 的 Map 载荷
-        Map<String, String> entries = new HashMap<>();
-        entries.put("tenant_id", tenantId);
-        entries.put("chat_id", chatId);
-        entries.put("idempotency_key", tenantId + ":" + messageId); // 幂等键，防止飞书重发导致重复入库
-        entries.put("platform_type", "1"); // 1 代表飞书
-        entries.put("message_id", messageId);
-        entries.put("sender_open_id", senderOpenId);
-        entries.put("message_type", messageType);
-        entries.put("raw_payload", messageJson.toString()); // 保留原始 JSON 备用
-
-        // 动态塞入多模态字段，不为空才放入，节约内存
-        if (text != null && !text.isBlank()) entries.put("text", text);
-        if (imageKey != null && !imageKey.isBlank()) entries.put("image_key", imageKey);
-        if (fileKey != null && !fileKey.isBlank()) entries.put("file_key", fileKey);
-        if (fileName != null && !fileName.isBlank()) entries.put("file_name", fileName);
-        if (!parentId.isEmpty()) entries.put("parent_id", parentId);
-        System.out.println("messageType=" + messageType + ", content=" + optText(messageJson, "content", ""));
-        return entries;
+        return feishuMessageAdapter.adapt(messagePayload, senderPayload).toStreamEntries();
     }
 
     /**
      * 安全地解析飞书的 Content JSON 字符串；非法内容兜底为空对象。
      */
     JsonNode parseContent(String content) {
-        if (content == null || content.isBlank()) {
-            return OBJECT_MAPPER.createObjectNode();
-        }
-        try {
-            JsonNode node = OBJECT_MAPPER.readTree(content);
-            return (node != null && node.isObject()) ? node : OBJECT_MAPPER.createObjectNode();
-        } catch (Exception ignored) {
-            return OBJECT_MAPPER.createObjectNode();
-        }
-    }
-
-    private static String requireText(JsonNode node, String field) {
-        if (node == null || !node.hasNonNull(field)) {
-            throw new IllegalArgumentException("Missing required field: " + field);
-        }
-        String value = node.get(field).asText();
-        if (value == null || value.isEmpty()) {
-            throw new IllegalArgumentException("Empty required field: " + field);
-        }
-        return value;
-    }
-
-    private static JsonNode requireObject(JsonNode node, String field) {
-        if (node == null || !node.hasNonNull(field) || !node.get(field).isObject()) {
-            throw new IllegalArgumentException("Missing required object field: " + field);
-        }
-        return node.get(field);
-    }
-
-    private static String optText(JsonNode node, String field, String defaultValue) {
-        if (node == null || !node.hasNonNull(field)) {
-            return defaultValue;
-        }
-        return node.get(field).asText(defaultValue);
+        return feishuMessageAdapter.parseContent(content);
     }
 
     /**
@@ -311,7 +235,7 @@ public class FeishuMessageServiceImpl implements FeishuMessageService {
             return null;
         }
         try {
-            String local = groupService.getUserNameByOpenId(ownerOpenId);
+            String local = groupService.getUserNameByOpenId(PlatformType.FEISHU.getCode(), ownerOpenId);
             if (local != null && !local.isBlank()) {
                 return local;
             }

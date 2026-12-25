@@ -69,6 +69,8 @@ public class SecurityConfig {
                     }
 
                     auth.requestMatchers("/ws/**", "/app/**", "/topic/**", "/group/**").permitAll();
+                    // /webhooks/inbound/** 仅放行 POST 绕过用户 JWT，业务层执行 Fail-closed HMAC-SHA256 验签与防重放校验。
+                    auth.requestMatchers(HttpMethod.POST, "/webhooks/inbound/**").permitAll();
                     // /internal/** is guarded by ServiceTokenFilter (fail-closed), not by user JWT.
                     auth.requestMatchers("/internal/**").permitAll();
                     // Spring dispatches async/servlet errors to /error, and SseEmitter completion

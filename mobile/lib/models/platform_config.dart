@@ -94,16 +94,30 @@ abstract final class PlatformConfigs {
     badgeBorder: Color(0xFF4B5563),
   );
 
+  static const webhook = PlatformConfig(
+    key: 'Webhook',
+    name: 'Webhook',
+    icon: Icons.webhook_outlined,
+    gradientStart: Color(0xFF0D9488),
+    gradientEnd: Color(0xFF0F766E),
+    tagColor: Color(0xFF0D9488),
+    badgeBackground: Color(0xFF0D9488),
+    badgeBorder: Color(0xFF2DD4BF),
+  );
+
   /// 展示顺序。H5 的 `platformDistribution` 按 `PLATFORM_CONFIG` 的键顺序遍历，
   /// 再按数量倒序排列；这里保留同一份基准顺序。
-  static const all = [feishu, discover, slack, telegram, gitHub];
+  static const all = [feishu, webhook, discover, slack, telegram, gitHub];
 }
 
 /// 按平台标识取配置。对齐 H5 `normalizedPlatformType`：
 /// **大小写不敏感的子串匹配**，未命中回退 `Discover`。
 PlatformConfig platformConfigOf(Object? platformType) {
   final raw = '${platformType ?? ''}'.toLowerCase();
-  if (raw.contains('feishu') || raw.contains('飞书')) return PlatformConfigs.feishu;
+  if (raw == '1' || raw.contains('feishu') || raw.contains('飞书')) {
+    return PlatformConfigs.feishu;
+  }
+  if (raw == '3' || raw.contains('webhook')) return PlatformConfigs.webhook;
   if (raw.contains('discover')) return PlatformConfigs.discover;
   if (raw.contains('slack')) return PlatformConfigs.slack;
   if (raw.contains('telegram')) return PlatformConfigs.telegram;
