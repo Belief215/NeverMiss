@@ -10,6 +10,10 @@
 - **AI 助理与文档协作**：流式对话检索群聊上下文、查看与处理文档素材。
 - **应用设置与主题偏好**：管理连接状态、外观与基础设置。
 
+## 设计系统
+
+六页共用的色彩、排版、间距、圆角与组件规范见 [`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md)（Light-first + Dark-ready `ThemeExtension<NmColors>` 架构）。
+
 ## 本地开发
 
 ### 1. 安装依赖
