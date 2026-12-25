@@ -3,6 +3,7 @@ package com.nevermiss;
 import com.nevermiss.listener.AiTaskDispatchJob;
 import com.nevermiss.listener.FeishuMessageConsumer;
 import com.nevermiss.listener.FileSyncJob;
+import com.nevermiss.listener.InboundMessageConsumer;
 import com.nevermiss.service.FeishuMessageService;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RedissonClient;
@@ -70,6 +71,20 @@ class NevermissAdminApplicationTests {
         @Primary
         FeishuMessageService feishuMessageService() {
             return () -> {
+            };
+        }
+
+        @Bean(name = "inboundMessageConsumer")
+        @Primary
+        InboundMessageConsumer inboundMessageConsumer() {
+            return new InboundMessageConsumer() {
+                @Override
+                public void initStreamGroup() {
+                }
+
+                @Override
+                public void consumeMessages() {
+                }
             };
         }
 

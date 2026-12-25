@@ -71,6 +71,7 @@ public class GroupSourcesServiceImpl implements GroupSourcesService {
             throw new BusinessException(ErrorCodeEnum.PARAM_ERROR.getCode(), "当前账号不能为空");
         }
         return List.of(
+                authorizationPlatform(PlatformType.WEBHOOK, true, null),
                 authorizationPlatform(PlatformType.FEISHU, true, null),
                 authorizationPlatform(PlatformType.BUSINESSWECHAT, false, "企业微信授权能力待接入")
         );

@@ -6,6 +6,7 @@ import com.nevermiss.model.entity.SysGroup;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -86,4 +87,7 @@ public interface SysGroupMapper extends BaseMapper<SysGroup> {
      */
     @Select("SELECT platform_type FROM sys_group WHERE id = #{groupId}")
     PlatformType selectPlatformTypeById(@Param("groupId") Long groupId);
+
+    @Update("UPDATE sys_group SET status = #{status}, updated_at = NOW() WHERE id = #{id}")
+    int updateStatus(@Param("id") Long id, @Param("status") Integer status);
 }

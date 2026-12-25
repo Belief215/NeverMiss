@@ -42,6 +42,10 @@ public interface GroupService {
 
     String getUserNameByOpenId(String openId);
 
+    default String getUserNameByOpenId(Integer platformType, String openId) {
+        return getUserNameByOpenId(openId);
+    }
+
     void updateProcessedStatus(List<RawMessage> messages, int processed);
 
     void saveBatch(List<ExtractedItem> extractedItems);

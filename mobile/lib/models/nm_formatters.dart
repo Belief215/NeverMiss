@@ -42,7 +42,7 @@ String relativeUploadTime(String uploadTime, {DateTime? now}) {
 }
 
 /// 平台标识。对应 H5 `getPlatformVisual`：飞书→「飞」/蓝，
-/// 企微→「企」/绿，其余→「群」/紫。
+/// 企微→「企」/绿，Webhook→「W」/青，其余→「群」/紫。
 ({String label, String text}) platformVisualOf(Object? platformType) {
   final n = '${platformType ?? ''}'.toLowerCase();
   if (n == '1' || n.contains('feishu') || n.contains('飞书')) {
@@ -50,6 +50,9 @@ String relativeUploadTime(String uploadTime, {DateTime? now}) {
   }
   if (n == '2' || n.contains('wechat') || n.contains('企微')) {
     return (label: '企', text: 'green');
+  }
+  if (n == '3' || n.contains('webhook')) {
+    return (label: 'W', text: 'teal');
   }
   return (label: '群', text: 'purple');
 }

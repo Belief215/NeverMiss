@@ -118,6 +118,18 @@ nevermiss:
     # 本地开发合成演示账号（13800138000）幂等注入开关（由 DevDemoSeedRunner 在 Flyway 后独立执行，不进 flyway_schema_history）。
     # 默认/生产为 false；关闭仅阻止后续注入，已注入的演示账号需按文档手动 DELETE 清理。
     enabled: ${NEVERMISS_DEV_SEED_ENABLED:false}
+  ingestion:
+    # 统一消息入站 Redis Stream（通用 Webhook 与飞书适配器共用）
+    stream-key: ${NEVERMISS_INGESTION_STREAM_KEY:nevermiss:inbound:stream}
+    consumer-group: ${NEVERMISS_INGESTION_CONSUMER_GROUP:nevermiss_inbound_workers}
+    consumer-name: ${NEVERMISS_INGESTION_CONSUMER_NAME:worker_1}
+  webhook:
+    # 通用入站 Webhook 地基配置（POST /webhooks/inbound/{sourceKey}，Fail-closed HMAC-SHA256 验签）
+    enabled: ${NEVERMISS_WEBHOOK_ENABLED:true}
+    timestamp-tolerance-seconds: ${NEVERMISS_WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS:300}
+    default-rotation-grace-minutes: ${NEVERMISS_WEBHOOK_DEFAULT_ROTATION_GRACE_MINUTES:60}
+    max-rotation-grace-minutes: ${NEVERMISS_WEBHOOK_MAX_ROTATION_GRACE_MINUTES:10080}
+    max-payload-bytes: ${NEVERMISS_WEBHOOK_MAX_PAYLOAD_BYTES:262144}
   migration:
     multi-platform-account:
       enabled: ${NEVERMISS_MULTI_PLATFORM_ACCOUNT_MIGRATION_ENABLED:false}

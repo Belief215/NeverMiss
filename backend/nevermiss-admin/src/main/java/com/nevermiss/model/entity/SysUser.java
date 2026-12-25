@@ -1,6 +1,7 @@
 package com.nevermiss.model.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.nevermiss.common.enums.PlatformType;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -89,17 +90,10 @@ public class SysUser {
     // ========== 业务方法 ==========
     
     /**
-     * 获取平台类型描述
+     * 获取平台类型描述（统一委托至 {@link PlatformType}）
      */
     public String getPlatformTypeDesc() {
-        if (platformType == null) {
-            return "未知";
-        }
-        switch (platformType) {
-            case 1: return "飞书";
-            case 2: return "企业微信";
-            default: return "未知平台";
-        }
+        return PlatformType.descOf(platformType);
     }
     
     /**

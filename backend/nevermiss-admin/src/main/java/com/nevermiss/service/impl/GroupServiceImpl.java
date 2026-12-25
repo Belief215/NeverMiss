@@ -35,6 +35,7 @@ import com.nevermiss.service.GroupService;
 import com.nevermiss.service.MinioStorageService;
 import com.nevermiss.service.model.DownloadedFileResource;
 import com.nevermiss.service.model.ObjectStorageResult;
+import com.nevermiss.service.resource.PlatformResourceDownloaderRegistry;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -54,9 +55,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-
-import static com.nevermiss.common.enums.PlatformType.BUSINESSWECHAT;
-import static com.nevermiss.common.enums.PlatformType.FEISHU;
 
 /**
  * 群组业务实现类
@@ -91,7 +89,9 @@ public class GroupServiceImpl implements GroupService {
 
     /** 参考文件选择器单次扫描上限（每类来源），防止内存合并时拉取过多。 */
     private static final int PICKER_SCAN_LIMIT = 500;
-    @Autowired
+    @Autowired(required = false)
+    private PlatformResourceDownloaderRegistry resourceDownloaderRegistry;
+    @Autowired(required = false)
     private FeishuResourceDownloadService feishuResourceDownloadService;
 
     /**
@@ -171,11 +171,22 @@ public class GroupServiceImpl implements GroupService {
     }
 
     /**
-     * 根据第三方平台 OpenId 换取系统用户名
+     * 根据第三方平台 OpenId 换取系统用户名（兼容旧单参调用）
      */
     @Override
     public String getUserNameByOpenId(String openId) {
         return sysUserMapper.getUserNameByOpenId(openId);
+    }
+
+    /**
+     * 按平台类型 + OpenID 换取系统用户名，避免多平台同 ID 碰撞。
+     */
+    @Override
+    public String getUserNameByOpenId(Integer platformType, String openId) {
+        if (platformType == null) {
+            return sysUserMapper.getUserNameByOpenId(openId);
+        }
+        return sysUserMapper.getUserNameByPlatformAndOpenId(platformType, openId);
     }
 
     /**
@@ -910,8 +921,8 @@ public class GroupServiceImpl implements GroupService {
                     "该群尚未同步群主信息，暂时无法删除群文件");
         }
 
-        // 第二层：当前账号必须有一个平台身份就是群主。
-        if (!isGroupOwner(accountId, ownerId)) {
+        // 第二层：当前账号必须有一个同平台身份就是群主。
+        if (!isGroupOwner(accountId, group.getPlatformType(), ownerId)) {
             throw new BusinessException(ErrorCodeEnum.UNAUTHORIZED.getCode(),
                     "只有群聊所有者才能删除群文件");
         }
@@ -924,14 +935,17 @@ public class GroupServiceImpl implements GroupService {
         sysFileMapper.deleteById(sysFile.getId());
     }
 
-    /** 当前账号绑定的任一平台身份是否即该群主。 */
-    private boolean isGroupOwner(Long accountId, String ownerOpenId) {
+    /** 当前账号绑定的任一同平台身份是否即该群主（平台均非空时强校验同平台，防止跨平台冒充）。 */
+    private boolean isGroupOwner(Long accountId, Integer groupPlatformType, String ownerOpenId) {
         List<SysUser> identities = sysUserMapper.selectActiveByAccountId(accountId);
         if (identities == null || identities.isEmpty()) {
             return false;
         }
         for (SysUser identity : identities) {
-            if (ownerOpenId.equals(identity.getOpenId())) {
+            boolean samePlatform = groupPlatformType == null
+                    || identity.getPlatformType() == null
+                    || Objects.equals(groupPlatformType, identity.getPlatformType());
+            if (samePlatform && ownerOpenId.equals(identity.getOpenId())) {
                 return true;
             }
         }
@@ -949,7 +963,7 @@ public class GroupServiceImpl implements GroupService {
             sysFile.setUpdatedAt(LocalDateTime.now());
             sysFileMapper.updateById(sysFile);
 
-            try (DownloadedFileResource resource = feishuResourceDownloadService.downloadResource(sysFile)) {
+            try (DownloadedFileResource resource = downloadPlatformResource(sysFile)) {
                 String objectName = buildFileObjectName(sysFile, resource.getFileName());
                 ObjectStorageResult result = minioStorageService.upload(
                         objectName,
@@ -958,7 +972,7 @@ public class GroupServiceImpl implements GroupService {
                         resource.getContentType()
                 );
                 if (result.objectSize() <= 0) {
-                    throw new BusinessException(ErrorCodeEnum.SYSTEM_ERROR.getCode(), "文件重新同步失败：飞书资源为空，未恢复文件内容");
+                    throw new BusinessException(ErrorCodeEnum.SYSTEM_ERROR.getCode(), "文件重新同步失败：来源平台资源为空，未恢复文件内容");
                 }
 
                 sysFile.setStoragePath(result.storagePath());
@@ -979,22 +993,36 @@ public class GroupServiceImpl implements GroupService {
         }
     }
 
+    private DownloadedFileResource downloadPlatformResource(SysFile sysFile) {
+        if (resourceDownloaderRegistry != null) {
+            return resourceDownloaderRegistry.downloadResource(sysFile);
+        }
+        if (feishuResourceDownloadService != null
+                && Integer.valueOf(PlatformType.FEISHU.getCode()).equals(sysFile.getPlatformType())) {
+            return feishuResourceDownloadService.downloadResource(sysFile);
+        }
+        throw new BusinessException(ErrorCodeEnum.PARAM_ERROR.getCode(), "当前来源平台暂不支持重新同步文件");
+    }
+
     private void validateFileCanResync(SysFile sysFile) {
-        if (sysFile.getPlatformType() == null || sysFile.getPlatformType() != 1) {
-            throw new BusinessException(ErrorCodeEnum.PARAM_ERROR.getCode(), "当前仅支持重新同步飞书文件");
+        boolean supported = resourceDownloaderRegistry != null
+                ? resourceDownloaderRegistry.supports(sysFile.getPlatformType())
+                : Integer.valueOf(PlatformType.FEISHU.getCode()).equals(sysFile.getPlatformType());
+        if (!supported) {
+            throw new BusinessException(ErrorCodeEnum.PARAM_ERROR.getCode(), "当前来源平台暂不支持重新同步文件");
         }
         if (sysFile.getMessageId() == null || sysFile.getMessageId().isBlank()) {
             throw new BusinessException(ErrorCodeEnum.PARAM_ERROR.getCode(), "文件缺少原始消息ID，无法重新同步");
         }
         if ("image".equalsIgnoreCase(sysFile.getFileType())) {
             if (sysFile.getImageKey() == null || sysFile.getImageKey().isBlank()) {
-                throw new BusinessException(ErrorCodeEnum.PARAM_ERROR.getCode(), "图片缺少飞书资源Key，无法重新同步");
+                throw new BusinessException(ErrorCodeEnum.PARAM_ERROR.getCode(), "图片缺少平台资源Key，无法重新同步");
             }
             return;
         }
         if ("file".equalsIgnoreCase(sysFile.getFileType())) {
             if (sysFile.getFileKey() == null || sysFile.getFileKey().isBlank()) {
-                throw new BusinessException(ErrorCodeEnum.PARAM_ERROR.getCode(), "文件缺少飞书资源Key，无法重新同步");
+                throw new BusinessException(ErrorCodeEnum.PARAM_ERROR.getCode(), "文件缺少平台资源Key，无法重新同步");
             }
             return;
         }
@@ -1042,11 +1070,12 @@ public class GroupServiceImpl implements GroupService {
     }
 
     private String buildFileObjectName(SysFile sysFile, String fileName) {
+        String platformSlug = sanitizePathSegment(PlatformType.slugOf(sysFile.getPlatformType()), "unknown");
         String tenantId = sanitizePathSegment(sysFile.getTenantId(), "tenant");
         String groupId = sysFile.getGroupId() == null ? "group" : String.valueOf(sysFile.getGroupId());
         String datePath = LocalDate.now().format(FILE_OBJECT_DATE_FORMATTER);
         String safeFileName = sanitizeFileName(fileName);
-        return "feishu/" + tenantId + "/" + groupId + "/" + datePath + "/" + sysFile.getMessageId() + "-" + safeFileName;
+        return platformSlug + "/" + tenantId + "/" + groupId + "/" + datePath + "/" + sysFile.getMessageId() + "-" + safeFileName;
     }
 
     private String sanitizePathSegment(String value, String fallback) {
@@ -1133,23 +1162,7 @@ public class GroupServiceImpl implements GroupService {
         // 补充群组和平台信息
         vo.setGroupName(sysGroupMapper.selectNameById(item.getGroupId()));
         PlatformType platformType = sysGroupMapper.selectPlatformTypeById(item.getGroupId());
-
-        if (platformType == null) {
-            vo.setPlatformType("未知");
-        } else {
-            // 根据枚举获取友好描述
-            switch (platformType) {
-                case FEISHU:
-                    vo.setPlatformType(FEISHU.getDesc());
-                    break;
-                case BUSINESSWECHAT:
-                    vo.setPlatformType(BUSINESSWECHAT.getDesc());
-                    break;
-                default:
-                    vo.setPlatformType("未知");
-                    break;
-            }
-        }
+        vo.setPlatformType(platformType == null ? "未知" : platformType.getDesc());
         return vo;
     }
 
@@ -1157,7 +1170,7 @@ public class GroupServiceImpl implements GroupService {
         InsightContextMessageVO vo = new InsightContextMessageVO();
         vo.setMessageId(rawMessage.getMessageId());
         vo.setSenderOpenId(rawMessage.getSenderOpenId());
-        vo.setSenderName(resolveSenderName(rawMessage.getSenderOpenId()));
+        vo.setSenderName(resolveSenderName(rawMessage.getPlatformType(), rawMessage.getSenderOpenId()));
         vo.setMessageType(rawMessage.getMessageType());
         vo.setFileName(rawMessage.getFileName());
         vo.setFileKey(rawMessage.getFileKey());
@@ -1169,11 +1182,11 @@ public class GroupServiceImpl implements GroupService {
         return vo;
     }
 
-    private String resolveSenderName(String senderOpenId) {
+    private String resolveSenderName(Integer platformType, String senderOpenId) {
         if (senderOpenId == null || senderOpenId.isBlank()) {
             return "群聊成员";
         }
-        String userName = getUserNameByOpenId(senderOpenId);
+        String userName = getUserNameByOpenId(platformType, senderOpenId);
         return userName == null || userName.isBlank() ? "群聊成员" : userName;
     }
 

@@ -8,16 +8,20 @@ import 'package:nevermiss_mobile/models/nm_models.dart';
 /// 这是群聊页的核心映射规则：群组卡、平台分布、徽章都依赖它。
 void main() {
   group('平台归一化（H5 normalizedPlatformType）', () {
-    test('五个已知平台都能识别', () {
+    test('六个已知平台都能识别', () {
       expect(platformConfigOf('Feishu').key, 'Feishu');
+      expect(platformConfigOf('Webhook').key, 'Webhook');
       expect(platformConfigOf('Discover').key, 'Discover');
       expect(platformConfigOf('Slack').key, 'Slack');
       expect(platformConfigOf('Telegram').key, 'Telegram');
       expect(platformConfigOf('GitHub').key, 'GitHub');
     });
 
-    test('大小写不敏感', () {
+    test('大小写不敏感与数字平台码兼容', () {
       expect(platformConfigOf('feishu').key, 'Feishu');
+      expect(platformConfigOf(1).key, 'Feishu');
+      expect(platformConfigOf('webhook').key, 'Webhook');
+      expect(platformConfigOf(3).key, 'Webhook');
       expect(platformConfigOf('SLACK').key, 'Slack');
       expect(platformConfigOf('gitHub').key, 'GitHub');
     });
@@ -56,9 +60,9 @@ void main() {
       expect(c.tagColor, const Color(0xFF1F2937));
     });
 
-    test('五个平台的颜色互不相同（同页要能区分）', () {
+    test('六个平台的颜色互不相同（同页要能区分）', () {
       final colors = PlatformConfigs.all.map((c) => c.tagColor).toSet();
-      expect(colors.length, 5);
+      expect(colors.length, 6);
     });
 
     test('渐变都是两段', () {

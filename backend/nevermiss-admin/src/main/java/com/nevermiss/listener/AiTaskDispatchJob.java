@@ -136,7 +136,7 @@ public class AiTaskDispatchJob {
         AiMessageItem item = new AiMessageItem();
         item.setMsgId(msg.getMessageId());
         item.setTime(msg.getCreatedAt() == null ? null : msg.getCreatedAt().toString());
-        item.setSenderName(resolveSenderName(msg.getSenderOpenId()));
+        item.setSenderName(resolveSenderName(msg.getPlatformType(), msg.getSenderOpenId()));
         item.setMessageType(msg.getMessageType());
         item.setContent(msg.getText());
         item.setImageKey(msg.getImageKey());
@@ -147,11 +147,11 @@ public class AiTaskDispatchJob {
     }
 
     /**
-     * 辅助方法：通过 OpenID 获取用户的真实姓名
+     * 辅助方法：按平台类型 + OpenID 获取用户的真实姓名
      * (如果没有实名信息，则降级使用 OpenID 作为代号，防止 AI 丢失主体身份)
      */
-    private String resolveSenderName(String openId) {
-        String name = groupService.getUserNameByOpenId(openId);
+    private String resolveSenderName(Integer platformType, String openId) {
+        String name = groupService.getUserNameByOpenId(platformType, openId);
         return (name == null || name.isBlank()) ? openId : name;
     }
 }

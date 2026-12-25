@@ -21,17 +21,20 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class GroupSourcesServiceImplTest {
 
     @Test
-    void listAuthorizationPlatformsReturnsFeishuEnabledAndOthersDisabled() {
+    void listAuthorizationPlatformsReturnsWebhookAndFeishuEnabledAndOthersDisabled() {
         List<GroupSourceAuthorizationPlatformVO> platforms = service(new MapperState())
                 .listAuthorizationPlatforms(900L);
 
-        assertEquals(2, platforms.size());
-        assertEquals(1, platforms.get(0).getPlatformType());
-        assertEquals("飞书", platforms.get(0).getPlatformTypeDesc());
+        assertEquals(3, platforms.size());
+        assertEquals(3, platforms.get(0).getPlatformType());
+        assertEquals("Webhook", platforms.get(0).getPlatformTypeDesc());
         assertEquals(true, platforms.get(0).getEnabled());
-        assertEquals(2, platforms.get(1).getPlatformType());
-        assertEquals(false, platforms.get(1).getEnabled());
-        assertEquals("企业微信授权能力待接入", platforms.get(1).getDisabledReason());
+        assertEquals(1, platforms.get(1).getPlatformType());
+        assertEquals("飞书", platforms.get(1).getPlatformTypeDesc());
+        assertEquals(true, platforms.get(1).getEnabled());
+        assertEquals(2, platforms.get(2).getPlatformType());
+        assertEquals(false, platforms.get(2).getEnabled());
+        assertEquals("企业微信授权能力待接入", platforms.get(2).getDisabledReason());
     }
 
     @Test
