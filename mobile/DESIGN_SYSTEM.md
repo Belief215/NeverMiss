@@ -1,6 +1,6 @@
 # NeverMiss Mobile 设计系统规范（M4 定稿基线）
 
-> **状态**：M4-1 方向已获池鱼确认（六页共用规范；M4-1 仅以「首页 · 每日简报」作为样板页落地并完成真机前后截图对比，其余五页将在后续 M4 任务逐页迁移，不改动任何业务逻辑）。
+> **状态**：M4-1 设计系统定稿、M4-2a 核心页与手势/窗口规范、M4-2b 其余页面与登录页视觉重做已全部落地（六大主页面、登录页及全部抽屉/弹窗组件均已纳入 Calm Signal Workbench 规范，零业务逻辑改动）。
 >
 > **适用范围**：`mobile/` Flutter 移动工作台全部 6 个核心页（首页、AI 洞察、历史、群聊、助理、设置）、登录页及共用抽屉/弹窗组件。
 
@@ -143,23 +143,24 @@ NeverMiss 的核心价值是把嘈杂的群聊提炼成清晰的待办、文件�
 | `NmBadge` | `ui/nm_feedback.dart` | 统一语义胶囊标签（`neutral` / `brand` / `danger` / `warning` / `success`，支持前导圆点或小图标） | **Do**：替换各页零散的计数徽章、状态标签与时间标签 |
 | `NmButton` / `NmField` | `ui/nm_controls.dart` | 44px 最小触控高度的主按钮与统一圆角输入框 | **Do**：统一走主题主色与聚焦描边 |
 | `NmStateView` | `ui/nm_state.dart` | 统一加载态 / 空态 / 错误态（含居中几何保证与重试入口） | **Do**：所有列表与数据区共用；**Don't**：群聊/助理页不再手写 `_stateCard` 或裸文字错误行 |
-| `NmInfoCard` | `ui/nm_feedback.dart` | 页面底部轻说明横幅（淡钴蓝渐白底 + 细边框 + 无阴影） | **Do**：保持全站底部说明区位置与轻质感一致 |
+| `NmInfoCard` | `ui/nm_feedback.dart` | 轻量说明横幅组件（淡钴蓝渐白底 + 细边框 + 无阴影） | **Do**：仅用于需要显著强调的功能提示；**Don't**：禁止作为页面底部无信息增量的装饰性填充卡（首页/洞察底部说明卡已移除，群聊与设置的事实性数据边界声明收敛为极简底部轻脚注） |
 | `NmBottomSheet` / `NmContextMenu` / `NmSwipeAction` | `ui/nm_*.dart` | 底部抽屉（安全区+键盘避让）、触点自适应长按菜单、左滑操作 | 保持既有经过真机验证的交互与几何契约 |
 
 ---
 
 ## 6. 六页共用落地蓝图（M4 分阶段路线）
 
-> **M4-1 范围红线**：本阶段仅定稿设计系统文档 + 落地共用 Token/Theme/组件基础设施 + **仅改造首页（每日简报）一页作为样板**完成真机前后截图对比；其余 5 页保持原样，待池鱼过目确认方向并在 M4-1 合并后，于后续任务逐页迁移。
+> **落地总览**：M4-1（设计系统 + 首页样板）、M4-2a（AI 洞察 + 专属助理 + 手势/窗口规范）与 M4-2b（历史 + 群聊 + 设置 + 登录页 + 全局弹窗与底部精简）已完成六页全量迁移；后续仅剩 M4-2c 正式应用图标收官。
 
 | 页面 | 现有核心问题（旧 H5 遗留） | 新设计系统统一方案 | 落地阶段 |
 |---|---|---|---|
-| **1. 首页（每日简报）** | 48×48 无交互渐变装饰方块；厚重蓝紫渐变+光斑 AI 总结卡（白字难读）；4px 粗边框任务卡；四色随机彩虹文件卡；无框浮动月历 | 统一 `NmPageHeader` + 右侧紧凑日期徽章；三列等宽数字 `TODAY / WORKSPACE` 信号白卡；白底顶细强调条高可读 AI 每日总结卡；内嵌 3px 语义竖条精致任务卡；`NmCard` 包裹的居中圆形「今日」月历；去彩虹统一白底文件卡；**M4-2a 补齐下拉刷新、左滑互斥与 `TimelineSheet` 窗口规范** | **M4-1 + M4-2a（已落地）** |
-| **2. AI 洞察** | 纯紫实底（`#7E22CE`）信号板视觉过重；4 色渐变图标块；分段筛选与说明卡蓝紫割裂 | 信号板改纯白抬升卡 + 顶部 3px 钴蓝细强调条（保留三项 `NmAnimatedNumber` 动画）；统一 `NmPageHeader`、`NmSectionHeader` 与 `NmBadge`；分段筛选采用品牌主色；洞察卡新增左滑快捷标记处理；`InsightDetailSheet` 纳入 `NmBottomSheet` 统一窗口规范 | **M4-2a（已落地）** |
-| **3. 历史记录** | 硬编码 `#C7D2FE` 边框浅靛 Hero 卡；手写页头与筛选下划线色相独立 | Memory Index 改用统一信号卡 + `NmPageHeader`；模式切换、搜索基线与筛选态统一走品牌主色；保留扁平列表行与时间轴回顾结构 | M4-2b |
-| **4. 群聊来源** | 纯绿实底健康卡 + 圆形深绿环；卡片 `8px` 圆角与全站 `16px` 割裂；手写 `_stateCard`（`14px` 圆角）；独立绿色 `0.8x` 开关 | 健康卡改统一信号卡（保留 900ms 数字跳动与接收率语义绿点）；群组卡统一 `NmCard` 规范；平台徽章保留 `PlatformConfigs` 品牌色；开关与空/错态复用全局主题与 `NmStateView` | M4-2b |
+| **1. 首页（每日简报）** | 48×48 无交互渐变装饰方块；厚重蓝紫渐变+光斑 AI 总结卡（白字难读）；4px 粗边框任务卡；四色随机彩虹文件卡；无框浮动月历；底部装饰性说明卡 | 统一 `NmPageHeader` + 右侧紧凑日期徽章；三列等宽数字 `TODAY / WORKSPACE` 信号白卡；白底顶细强调条高可读 AI 每日总结卡；内嵌 3px 语义竖条精致任务卡；`NmCard` 包裹的居中圆形「今日」月历；去彩虹统一白底文件卡；接入下拉刷新、左滑互斥与 `TimelineSheet` 窗口规范；移除底部无意义说明卡 | **M4-1 + M4-2a + M4-2b（已落地）** |
+| **2. AI 洞察** | 纯紫实底（`#7E22CE`）信号板视觉过重；4 色渐变图标块；分段筛选与说明卡蓝紫割裂；卡片底部与左滑「标记处理」重复；底部装饰性说明卡 | 信号板改纯白抬升卡 + 顶部 3px 钴蓝细强调条（保留三项 `NmAnimatedNumber` 动画）；统一 `NmPageHeader`、`NmSectionHeader` 与 `NmBadge`；分段筛选采用品牌主色；**左滑 `NmSwipeAction` 承接「标记处理」并在 `InsightDetailSheet` 头部提供兜底按钮，卡片底部精简为单行「分析依据 \| 查看原文」**；移除底部说明卡 | **M4-2a + M4-2b（已落地）** |
+| **3. 历史记录** | 硬编码 `#C7D2FE` 边框浅靛 Hero 卡；手写页头与筛选下划线色相独立；裸 `showModalBottomSheet` 详情抽屉 | 统一 `NmPageHeader` + 下拉刷新；Memory Index 改用统一白底抬升信号卡；筛选面板收敛为分段胶囊 + 内嵌搜索槽 + 品牌态筛选项；保留扁平列表行（`HistoryRecordCard`）与时间轴回顾；`HistoryDetailSheet` 纳入 `NmBottomSheet.showDraggable` 统一窗口规范 | **M4-2b（已落地）** |
+| **4. 群聊来源** | 纯绿实底健康卡 + 圆形深绿环；卡片 `8px` 圆角与全站 `16px` 割裂；手写 `_stateCard`（`14px` 圆角）；独立绿色 `0.8x` 开关；底部厚重说明卡 | 统一 `NmPageHeader` + 下拉刷新；健康卡改白底抬升信号卡 + 语义绿柔环（保留 `SOURCE HEALTH` 与 900ms 动画）；群组卡统一 `NmCard` 与全局钴蓝 `Switch`；平台徽章保留 `PlatformConfigs` 品牌色；空/错态复用 `NmStateView`；底部收敛为极简轻脚注 | **M4-2b（已落地）** |
 | **5. 专属助理** | 橙色页头与主按钮；加载/错误态使用裸文本；悬浮输入栏阴影独立定义；子抽屉与弹窗未走统一规范 | 统一 `NmPageHeader` 与品牌钴蓝 CTA；列表支持下拉刷新与 `NmStateView`；保留长按上下文菜单（重命名改走 `NmDialog.prompt`）；聊天全屏抽屉 / 会话列表 / 参考文件选择器 / 工具与来源详情抽屉全部统一至 `NmBottomSheet` + 品牌钴蓝 + 侧滑返回 | **M4-2a（已落地）** |
-| **6. 设置** | 深黑账号卡 + 橙色 Owner 徽章 + 蓝色底部说明卡三重色系打架；独立手写黑色 Switch；无 `NmPageHeader` | 统一 `NmPageHeader`；账号卡收敛为高质感中性卡片；面板改用 `NmSectionHeader` + 分组白卡或统一发丝分隔线；开关统一走 `SwitchTheme`；退出账号保持克制危险红 | M4-2b |
+| **6. 设置** | 深黑账号卡 + 橙色 Owner 徽章 + 蓝色底部说明卡三重色系打架；独立手写黑色 Switch；无 `NmPageHeader`；裸 `showDialog` / `showModalBottomSheet` | 统一 `NmPageHeader` + 下拉刷新；账号卡收敛为白底抬升卡 + 钴蓝 `Owner` 徽章；面板改用 `NmSectionHeader` + 分组 `NmCard`；开关统一走 `SwitchTheme`；退出/下载目录弹窗改 `NmDialog.show`，数据使用说明改 `NmBottomSheet.showCompact`；底部说明收敛为轻脚注 | **M4-2b（已落地）** |
+| **7. 登录页** | 含块级入场滑入动效与硬编码过渡色阶 | 纳入 `NmColors` / `NmSpace` / `NmTextStyles`，移除块级入场动效，保持 `NmCard` + 钴蓝品牌标与极简登录表单 | **M4-2b（已落地）** |
 
 ---
 
@@ -235,6 +236,27 @@ NeverMiss 的核心价值是把嘈杂的群聊提炼成清晰的待办、文件�
 ### 专属助理与窗口/键盘避让序列（会话分组卡 · 长按菜单 · 重命名弹窗 · 全屏聊天与键盘避让）
 
 ![M4-2a 专属助理与窗口序列](./design-system-preview/m4_2a_assistant_and_windows.png)
+
+---
+
+## 12. M4-2b 其余页面、登录页与全局精简验收序列（RMX5060 & Android）
+
+### 历史记录 & 已连接群组改造前后对比
+
+![M4-2b 历史与群组真机前后对比](./design-system-preview/m4_2b_history_groups_before_after.png)
+
+### 设置页改造前后对比、底部轻脚注与登录页
+
+![M4-2b 设置与登录页实机对比](./design-system-preview/m4_2b_settings_login_before_after.png)
+
+### 全站统一窗口与弹窗（记录详情两段吸附 · 数据使用说明紧凑抽屉 · 退出账号居中弹窗）
+
+![M4-2b 全站统一窗口与弹窗](./design-system-preview/m4_2b_windows_unified.png)
+
+### 交互去重与底部精简（AI 洞察单行操作条 · 场景还原头部兜底「标记处理」 · 移除冗余底部说明卡）
+
+![M4-2b 交互去重与底部精简](./design-system-preview/m4_2b_polish_cleanup.png)
+
 
 
 

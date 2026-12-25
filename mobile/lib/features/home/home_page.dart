@@ -352,8 +352,7 @@ class _HomePageState extends State<HomePage> {
           _taskSection(),
           _calendarSection(),
           _fileSection(),
-          _infoBanner(),
-          const SizedBox(height: 24),
+          const SizedBox(height: NmSpace.md),
         ],
       ),
     );

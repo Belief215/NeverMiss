@@ -11,6 +11,7 @@ import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
 import 'history_detail_sheet.dart';
+import 'history_memory_card.dart';
 import 'history_record_card.dart';
 
 part 'history_search_header.dart';
@@ -356,6 +357,7 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   Widget build(BuildContext context) {
     return NmPage(
+      onRefresh: _load,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -364,7 +366,7 @@ class _HistoryPageState extends State<HistoryPage> {
           _searchPanel(),
           _resultsHeading(),
           _body(),
-          const SizedBox(height: 8),
+          const SizedBox(height: NmSpace.md),
         ],
       ),
     );

@@ -301,16 +301,4 @@ extension _HomeHeaderSummary on _HomePageState {
       ),
     );
   }
-
-  // ---------------------------------------------------------------------------
-  // 7) 底部 AI 智能驱动说明卡（全站统一 NmInfoCard）
-  // ---------------------------------------------------------------------------
-  Widget _infoBanner() {
-    return const NmInfoCard(
-      icon: Icons.auto_awesome,
-      accent: NmTokens.primary,
-      title: 'AI 智能驱动',
-      description: '助手正在后台监测您的群聊，并自动为您提取重要信息。',
-    );
-  }
 }

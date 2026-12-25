@@ -239,7 +239,12 @@ class _InsightsPageState extends State<InsightsPage> {
   }
 
   Future<void> _openDetail(ExtractedItem item) async {
-    await InsightDetailSheet.show(context, client: widget.client, insight: item);
+    await InsightDetailSheet.show(
+      context,
+      client: widget.client,
+      insight: item,
+      onArchive: () => _archive(item),
+    );
   }
 
   @override
@@ -270,9 +275,7 @@ class _InsightsPageState extends State<InsightsPage> {
             ),
           ),
           _list(),
-          const SizedBox(height: NmSpace.lg),
-          _infoCard(),
-          const SizedBox(height: NmSpace.xl),
+          const SizedBox(height: NmSpace.md),
         ],
       ),
     );

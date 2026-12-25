@@ -1,327 +1,201 @@
 part of 'history_page.dart';
 
 extension _HistorySearchHeader on _HistoryPageState {
-  /// 页头。移动端不加 padding-top（H5 的 16px 是为避开浏览器视口）。
+  /// 统一页头（复用 `NmPageHeader`）。
   Widget _header() {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+    return const NmPageHeader(
+      title: '历史记录',
+      subtitle: '找回过去的任务、文件与上下文',
+    );
+  }
+
+  /// Memory Index 概览卡（委托至 [HistoryMemoryCard]）。
+  Widget _memoryIndex() {
+    return HistoryMemoryCard(
+      stats: _stats,
+      unavailable: _loading || _statsLoading,
+      hasFilter: _hasFilter,
+    );
+  }
+
+  /// 筛选面板：统一白卡容器包裹模式分段、搜索框、类型与时间范围筛选。
+  Widget _searchPanel() {
+    final c = context.nmColors;
+    return NmCard(
+      padding: const EdgeInsets.all(NmSpace.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.history, size: 24, color: NmTokens.indigo600),
-              const SizedBox(width: 8),
-              Text(
-                '历史记录',
-                style: TextStyle(
-                  fontSize: NmTokens.headerTitleSize,
-                  fontWeight: NmTokens.headerTitleWeight,
-                  color: NmTokens.textPrimary,
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: c.surfaceSubtle,
+              borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+            ),
+            child: Row(
+              children: [
+                Expanded(child: _modeTab('find', '找内容', Icons.search_rounded)),
+                Expanded(
+                  child: _modeTab('review', '看回顾', Icons.history_rounded),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Padding(
-            padding: EdgeInsets.only(left: 32),
-            child: Text(
-              '找回过去的任务、文件与上下文',
-              style: TextStyle(fontSize: 14, color: NmTokens.textSecondary),
+              ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  /// Memory Index。H5 `.archive-hero`：浅靛底、左侧说明、右侧大数字、底部两指标。
-  ///
-  /// **三个数字都做跳动**（与洞察页同一 `NmAnimatedNumber`），
-  /// 统计不可用时显示 `—` 而不是 0。
-  Widget _memoryIndex() {
-    final unavailable = _loading || _statsLoading || _stats == null;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: NmTokens.indigo50,
-        borderRadius: BorderRadius.circular(NmTokens.radiusXl),
-        border: Border.all(color: const Color(0xFFC7D2FE)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: NmSpace.sm),
+          _searchInput(c),
+          const SizedBox(height: NmSpace.sm),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'MEMORY INDEX',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: NmTokens.indigo600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      '把重要的事找回来',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        color: NmTokens.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _hasFilter ? '当前筛选范围' : '全部工作记录',
-                      style: const TextStyle(fontSize: 12, color: NmTokens.textMuted),
-                    ),
-                  ],
+              for (final entry in const [
+                ('', '全部'),
+                ('TASK', '任务'),
+                ('FILE', '文件'),
+                ('SCHEDULE', '日程'),
+              ])
+                _typePill(
+                  label: entry.$2,
+                  selected: _type == entry.$1,
+                  onTap: () => _selectType(entry.$1),
                 ),
-              ),
-              // 右侧大数字
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (unavailable)
-                    const Text(
-                      '—',
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        height: 1,
-                        color: NmTokens.indigo600,
-                      ),
-                    )
-                  else
-                    NmAnimatedNumber(
-                      value: _stats!.recordCount,
-                      style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        height: 1,
-                        color: NmTokens.indigo600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '条记录',
-                    style: TextStyle(fontSize: 11, color: NmTokens.indigo600),
-                  ),
-                ],
-              ),
             ],
           ),
-          const SizedBox(height: 14),
-          const Divider(height: 1, color: NmTokens.borderLight),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              _metricChip(
-                Icons.insert_drive_file_outlined,
-                unavailable ? '—' : '${_stats!.fileCount} 个文件',
-              ),
-              const SizedBox(width: 20),
-              _metricChip(
-                Icons.chat_bubble_outline,
-                unavailable ? '—' : '${_stats!.messageCount} 条来源消息',
-              ),
-            ],
-          ),
+          const SizedBox(height: NmSpace.xs),
+          Divider(height: 1, color: c.divider),
+          const SizedBox(height: 6),
+          _timeRangeRow(c),
+          if (_selectedDay.isNotEmpty) _selectedDayRow(),
         ],
       ),
     );
   }
 
-  Widget _metricChip(IconData icon, String text) {
+  Widget _searchInput(NmColors c) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: NmTokens.touchTarget),
+      padding: const EdgeInsets.only(left: 12, right: 4),
+      decoration: BoxDecoration(
+        color: c.surfaceSubtle,
+        borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+        border: Border.all(color: c.borderHairline),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.search_rounded, size: 18, color: c.inkPlaceholder),
+          const SizedBox(width: NmSpace.xs),
+          Expanded(
+            child: TextField(
+              controller: _keywordController,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _load(),
+              style: NmTextStyles.body.copyWith(color: c.inkPrimary),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                hintText: '搜索标题、文件名或群聊',
+                hintStyle: NmTextStyles.body.copyWith(color: c.inkPlaceholder),
+              ),
+            ),
+          ),
+          if (_keywordController.text.isNotEmpty)
+            InkWell(
+              borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+              onTap: () {
+                _keywordController.clear();
+                _load();
+              },
+              child: SizedBox(
+                width: NmTokens.touchTarget,
+                height: NmTokens.touchTarget,
+                child: Icon(Icons.close_rounded, size: 16, color: c.inkMuted),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _timeRangeRow(NmColors c) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: NmTokens.indigo600),
-        const SizedBox(width: 6),
-        Text(
-          text,
-          style: const TextStyle(fontSize: 12, color: NmTokens.indigo600),
+        Icon(Icons.calendar_today_outlined, size: 13, color: c.inkPlaceholder),
+        const SizedBox(width: 5),
+        Text('时间', style: NmTextStyles.caption.copyWith(color: c.inkMuted)),
+        const SizedBox(width: NmSpace.xs),
+        Expanded(
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 6,
+            runSpacing: 2,
+            children: [
+              for (final entry in const [
+                ('', '全部时间'),
+                ('7', '近 7 天'),
+                ('30', '近 30 天'),
+              ])
+                _rangeOption(
+                  label: entry.$2,
+                  selected: _selectedDay.isEmpty && _range == entry.$1,
+                  onTap: () => _selectRange(entry.$1),
+                ),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  /// 筛选面板。H5 用页签下划线 + 搜索基线 + 轻量选项行，非卡片堆叠。
-  Widget _searchPanel() {
-    return Container(
-      padding: const EdgeInsets.only(bottom: 18),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: NmTokens.divider)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _selectedDayRow() {
+    return Padding(
+      padding: const EdgeInsets.only(top: NmSpace.xxs),
+      child: Row(
         children: [
-          // 模式页签
-          Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: NmTokens.divider)),
-            ),
-            child: Row(
-              children: [
-                _modeTab('find', '找内容', Icons.search),
-                const SizedBox(width: 20),
-                _modeTab('review', '看回顾', Icons.history),
-              ],
-            ),
+          NmBadge(
+            label: '仅看 $_selectedDay',
+            tone: NmBadgeTone.brand,
+            compact: true,
           ),
-          // 搜索基线
-          Container(
-            constraints: const BoxConstraints(minHeight: 46),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: NmTokens.borderLight)),
+          const Spacer(),
+          TextButton(
+            onPressed: () {
+              _update(() => _selectedDay = '');
+              _load();
+            },
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, NmTokens.touchTarget),
             ),
-            child: Row(
-              children: [
-                const Icon(Icons.search, size: 18, color: NmTokens.gray400),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _keywordController,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _load(),
-                    style: const TextStyle(fontSize: 14, color: NmTokens.textPrimary),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      hintText: '搜索标题、文件名或群聊',
-                      hintStyle: TextStyle(fontSize: 14, color: NmTokens.textPlaceholder),
-                    ),
-                  ),
-                ),
-                if (_keywordController.text.isNotEmpty)
-                  InkWell(
-                    onTap: () {
-                      _keywordController.clear();
-                      _load();
-                    },
-                    child: const SizedBox(
-                      width: 44,
-                      height: 44,
-                      child: Icon(Icons.close, size: 16, color: NmTokens.gray500),
-                    ),
-                  ),
-              ],
-            ),
+            child: const Text('清除日期', style: TextStyle(fontSize: 12)),
           ),
-          // 类型选项
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Row(
-              children: [
-                for (final entry in const [
-                  ('', '全部'),
-                  ('TASK', '任务'),
-                  ('FILE', '文件'),
-                  ('SCHEDULE', '日程'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 18),
-                    child: _plainOption(
-                      label: entry.$2,
-                      selected: _type == entry.$1,
-                      onTap: () => _selectType(entry.$1),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          // 时间范围
-          Container(
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.only(top: 8),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: NmTokens.gray100)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.calendar_today_outlined, size: 14, color: NmTokens.gray400),
-                const SizedBox(width: 5),
-                const Text('时间', style: TextStyle(fontSize: 12, color: NmTokens.textMuted)),
-                const Spacer(),
-                for (final entry in const [
-                  ('', '全部时间'),
-                  ('7', '近 7 天'),
-                  ('30', '近 30 天'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(left: 2),
-                    child: _plainOption(
-                      label: entry.$2,
-                      // H5：选中日期时，时间范围一律不高亮。
-                      selected: _selectedDay.isEmpty && _range == entry.$1,
-                      onTap: () => _selectRange(entry.$1),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          // 已选日期提示
-          if (_selectedDay.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(
-                children: [
-                  Text(
-                    '仅看 $_selectedDay',
-                    style: const TextStyle(fontSize: 12, color: NmTokens.indigo600),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () {
-                      _update(() => _selectedDay = '');
-                      _load();
-                    },
-                    style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
-                    child: const Text('清除日期', style: TextStyle(fontSize: 12)),
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     );
   }
 
-  /// H5 `.mode-item`：底部 2px 指示条 + 高亮文字。
   Widget _modeTab(String mode, String label, IconData icon) {
+    final c = context.nmColors;
     final active = _mode == mode;
-    return InkWell(
+    return GestureDetector(
       onTap: () => _switchMode(mode),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 42),
-        padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: AnimatedContainer(
+        duration: NmTokens.motionFast,
+        curve: NmTokens.easeStandard,
+        constraints: const BoxConstraints(minHeight: 38),
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: active ? NmTokens.indigo600 : Colors.transparent,
-              width: 2,
-            ),
-          ),
+          color: active ? c.surfaceCard : Colors.transparent,
+          borderRadius: BorderRadius.circular(NmTokens.radiusSm + 2),
+          boxShadow: active ? NmTokens.shadowSubtle : null,
         ),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 16, color: active ? NmTokens.indigo600 : NmTokens.gray500),
-            const SizedBox(width: 7),
+            Icon(icon, size: 15, color: active ? c.brand : c.inkMuted),
+            const SizedBox(width: 6),
             Text(
               label,
-              style: TextStyle(
+              style: NmTextStyles.label.copyWith(
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: active ? NmTokens.indigo600 : NmTokens.textMuted,
+                color: active ? c.brand : c.inkMuted,
               ),
             ),
           ],
@@ -330,32 +204,68 @@ extension _HistorySearchHeader on _HistoryPageState {
     );
   }
 
-  /// H5 `.type-chip` / `.range-option`：纯文字选项，选中仅变主色 + 加粗。
-  Widget _plainOption({
+  Widget _typePill({
     required String label,
     required bool selected,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    final c = context.nmColors;
+    return GestureDetector(
       onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 36),
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        alignment: Alignment.center,
+      child: AnimatedContainer(
+        duration: NmTokens.motionFast,
+        curve: NmTokens.easeStandard,
+        constraints: const BoxConstraints(minHeight: 32),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? c.brandSoft : c.surfaceSubtle,
+          borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+          border: Border.all(
+            color: selected ? c.brandBorder : Colors.transparent,
+          ),
+        ),
         child: Text(
           label,
-          style: TextStyle(
-            fontSize: 12,
+          style: NmTextStyles.label.copyWith(
+            color: selected ? c.brand : c.inkSecondary,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? NmTokens.indigo600 : NmTokens.textMuted,
           ),
         ),
       ),
     );
   }
 
-  /// 结果标题。H5 `.results-heading`：标题 + 说明 + 重置/排序提示。
+  Widget _rangeOption({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final c = context.nmColors;
+    return InkWell(
+      borderRadius: BorderRadius.circular(NmTokens.radiusSm),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 34),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              label,
+              style: NmTextStyles.caption.copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? c.brand : c.inkMuted,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 结果标题：标题 + 来源群聊计数 + 重置或排序提示。
   Widget _resultsHeading() {
+    final c = context.nmColors;
     final title = _mode == 'review'
         ? '时光回顾'
         : _hasFilter
@@ -370,9 +280,9 @@ extension _HistorySearchHeader on _HistoryPageState {
                 : '';
 
     return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 14),
+      padding: const EdgeInsets.only(top: NmSpace.xl, bottom: NmSpace.sm),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Column(
@@ -380,17 +290,13 @@ extension _HistorySearchHeader on _HistoryPageState {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: NmTokens.textPrimary,
-                  ),
+                  style: NmTextStyles.sectionTitle.copyWith(color: c.inkPrimary),
                 ),
                 if (caption.isNotEmpty) ...[
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 2),
                   Text(
                     caption,
-                    style: const TextStyle(fontSize: 12, height: 1.6, color: NmTokens.textMuted),
+                    style: NmTextStyles.caption.copyWith(color: c.inkMuted),
                   ),
                 ],
               ],
@@ -399,16 +305,15 @@ extension _HistorySearchHeader on _HistoryPageState {
           if (_hasFilter)
             TextButton(
               onPressed: _resetFilters,
-              style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, NmTokens.touchTarget),
+              ),
               child: const Text('重置', style: TextStyle(fontSize: 12)),
             )
           else
-            const Padding(
-              padding: EdgeInsets.only(top: 3),
-              child: Text(
-                '按记录时间',
-                style: TextStyle(fontSize: 12, color: NmTokens.textPlaceholder),
-              ),
+            Text(
+              '按记录时间',
+              style: NmTextStyles.caption.copyWith(color: c.inkPlaceholder),
             ),
         ],
       ),

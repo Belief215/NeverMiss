@@ -3,43 +3,44 @@ import 'package:flutter/material.dart';
 import '../../api/home_api.dart';
 import '../../core/nm_client.dart';
 import '../../models/nm_models.dart';
+import '../../ui/nm_bottom_sheet.dart';
 import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
+import '../../ui/nm_widgets.dart';
 
 part 'history_detail_context.dart';
 
-/// 历史记录详情抽屉。对应 H5 `SummaryHistory.vue` 的详情部分。
+/// 历史记录详情抽屉（M4-2b：纳入 `NmBottomSheet.showDraggable` 统一窗口规范）。
 ///
-/// H5 的抽屉规格（与 ChatSheet / ConversationsSheet 统一）：
-/// - 半屏 56vh 起手、上拉展开至 94vh、下拉超过 90px 关闭；
-/// - 28px 顶部圆角、36×4 拖拽条、顶部「记录详情」标题；
-/// - 内容分区：类型+状态 → 标题 → 来源/时间 → 优先级与截止（有则显示）
-///   → 记录内容 → AI 判断依据（**带"请结合原始消息核实"提示**）
-///   → 原始上下文（**按需加载、可折叠**）。
-///
-/// 原始上下文的接口与洞察页相同（`/insight/tasks/{id}/context`），
-/// 这里复用 `InsightApi.taskContext`。
+/// 支持半屏 56% ↔ 全屏 94% 两段吸附、统一遮罩与左边缘侧滑返回。
 class HistoryDetailSheet extends StatefulWidget {
   const HistoryDetailSheet({
     super.key,
     required this.client,
     required this.record,
+    this.scrollController,
   });
 
   final NmClient client;
   final ExtractedItem record;
+  final ScrollController? scrollController;
 
   static Future<void> show(
     BuildContext context, {
     required NmClient client,
     required ExtractedItem record,
   }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: const Color(0x80111827),
-      builder: (_) => HistoryDetailSheet(client: client, record: record),
+    return NmBottomSheet.showDraggable<void>(
+      context,
+      initialChildSize: 0.56,
+      minChildSize: 0.56,
+      maxChildSize: 0.94,
+      snapSizes: const [0.56, 0.94],
+      builder: (_, scrollController) => HistoryDetailSheet(
+        client: client,
+        record: record,
+        scrollController: scrollController,
+      ),
     );
   }
 
@@ -56,7 +57,7 @@ class _HistoryDetailSheetState extends State<HistoryDetailSheet> {
   bool _contextError = false;
   List<Map<String, dynamic>> _messages = const [];
 
-  /// H5 `toggleContext`：首次展开才加载；已读过则直接复用，避免重复请求。
+  /// 首次展开才加载；已读过则直接复用，避免重复请求。
   Future<void> _toggleContext() async {
     setState(() => _contextOpen = !_contextOpen);
     if (_contextOpen && !_contextLoaded && !_contextLoading) {
@@ -94,236 +95,198 @@ class _HistoryDetailSheetState extends State<HistoryDetailSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     final record = widget.record;
     final meta = InsightTypeMeta.of(record.itemType);
+    final createdText = formatHistoryTime(record.createdAt);
 
-    return DraggableScrollableSheet(
-      // H5：半屏 56vh → 全屏 94vh。用可吸附的两段式复刻。
-      initialChildSize: 0.56,
-      minChildSize: 0.56,
-      maxChildSize: 0.94,
-      snap: true,
-      snapSizes: const [0.56, 0.94],
-      builder: (context, scrollController) => Container(
-        decoration: const BoxDecoration(
-          color: NmTokens.bgCard,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          boxShadow: [
-            BoxShadow(color: Color(0x26000000), offset: Offset(0, -10), blurRadius: 40),
-          ],
-        ),
-        child: Column(
-          children: [
-            _dragHandle(),
-            _header(),
-            Expanded(
-              child: ListView(
-                controller: scrollController,
-                padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
-                children: [
-                  // 类型 + 状态
-                  Row(
-                    children: [
-                      Icon(_typeIcon(record.itemType), size: 16, color: meta.color),
-                      const SizedBox(width: 7),
-                      Text(
-                        meta.label,
-                        style: const TextStyle(fontSize: 12, color: NmTokens.textSecondary),
-                      ),
-                      const Spacer(),
-                      if (record.statusDesc.isNotEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: NmTokens.indigo50,
-                            borderRadius: BorderRadius.circular(NmTokens.radiusPill),
-                          ),
-                          child: Text(
-                            record.statusDesc,
-                            style: const TextStyle(fontSize: 11, color: NmTokens.indigo600),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  // 标题：H5 用 22px（详情页比列表更大）
-                  Text(
-                    record.title.isEmpty ? '未命名记录' : record.title,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                      height: 1.5,
-                      color: NmTokens.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _sourceLine(
-                    Icons.groups_outlined,
-                    record.groupName.isEmpty ? '来源群聊未知' : record.groupName,
-                  ),
-                  const SizedBox(height: 8),
-                  _sourceLine(
-                    Icons.access_time,
-                    '记录于 ${formatHistoryTime(record.createdAt).isEmpty ? '时间未知' : formatHistoryTime(record.createdAt)}',
-                  ),
-                  // 优先级 / 截止时间
-                  if (record.priority.isNotEmpty || record.dueTime != null) ...[
-                    const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: NmTokens.bgSoft,
-                        borderRadius: BorderRadius.circular(NmTokens.radiusMd),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (record.priority.isNotEmpty)
-                            Expanded(
-                              child: _fact('优先级', priorityLabelOf(record.priority)),
-                            ),
-                          if (record.dueTime != null)
-                            Expanded(
-                              child: _fact('截止时间', formatHistoryTime(record.dueTime)),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  // 记录内容
-                  if (record.content.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    const Text(
-                      '记录内容',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: NmTokens.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      record.content,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        height: 1.85,
-                        color: NmTokens.textSecondary,
-                      ),
-                    ),
-                  ],
-                  // AI 判断依据
-                  if (record.aiReasoning.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [NmTokens.indigo50, NmTokens.bgCard],
-                        ),
-                        border: Border.all(color: NmTokens.purple100),
-                        borderRadius: BorderRadius.circular(NmTokens.radiusLg),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Row(
-                            children: [
-                              Icon(Icons.auto_awesome_outlined,
-                                  size: 16, color: NmTokens.indigo600),
-                              SizedBox(width: 6),
-                              Text(
-                                'AI 判断依据',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: NmTokens.indigo600,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            record.aiReasoning,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              height: 1.85,
-                              color: NmTokens.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          // H5 明确提示：AI 结果需结合原文核实。不得省略。
-                          const Text(
-                            'AI 提取结果，请结合原始消息核实',
-                            style: TextStyle(fontSize: 11, color: NmTokens.textMuted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  _contextSection(),
-                ],
+    return Column(
+      children: [
+        const NmSheetHeader(title: '记录详情'),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            child: ListView(
+              controller: widget.scrollController,
+              physics: NmScrollPhysics.bouncing,
+              padding: const EdgeInsets.fromLTRB(
+                NmSpace.lg,
+                NmSpace.md,
+                NmSpace.lg,
+                NmSpace.xl,
               ),
+              children: [
+                // 类型 + 状态
+                Row(
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: meta.background,
+                        borderRadius: BorderRadius.circular(NmTokens.radiusSm),
+                      ),
+                      child: Icon(
+                        _typeIcon(record.itemType),
+                        size: 15,
+                        color: meta.color,
+                      ),
+                    ),
+                    const SizedBox(width: NmSpace.xs),
+                    Text(
+                      meta.label,
+                      style: NmTextStyles.label.copyWith(color: meta.color),
+                    ),
+                    const Spacer(),
+                    if (record.statusDesc.isNotEmpty)
+                      NmBadge(
+                        label: record.statusDesc,
+                        tone: NmBadgeTone.brand,
+                        compact: true,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: NmSpace.sm),
+                Text(
+                  record.title.isEmpty ? '未命名记录' : record.title,
+                  style: NmTextStyles.pageTitle.copyWith(
+                    fontSize: 20,
+                    height: 1.4,
+                    color: c.inkPrimary,
+                  ),
+                ),
+                const SizedBox(height: NmSpace.sm),
+                _sourceLine(
+                  Icons.groups_outlined,
+                  record.groupName.isEmpty ? '来源群聊未知' : record.groupName,
+                ),
+                const SizedBox(height: 6),
+                _sourceLine(
+                  Icons.access_time_rounded,
+                  '记录于 ${createdText.isEmpty ? '时间未知' : createdText}',
+                ),
+                // 优先级 / 截止时间
+                if (record.priority.isNotEmpty || record.dueTime != null) ...[
+                  const SizedBox(height: NmSpace.md),
+                  Container(
+                    padding: const EdgeInsets.all(NmSpace.sm),
+                    decoration: BoxDecoration(
+                      color: c.surfaceSubtle,
+                      border: Border.all(color: c.borderHairline),
+                      borderRadius: BorderRadius.circular(NmTokens.radiusMd),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (record.priority.isNotEmpty)
+                          Expanded(
+                            child: _fact('优先级', priorityLabelOf(record.priority)),
+                          ),
+                        if (record.dueTime != null)
+                          Expanded(
+                            child: _fact('截止时间', formatHistoryTime(record.dueTime)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                // 记录内容
+                if (record.content.isNotEmpty) ...[
+                  const SizedBox(height: NmSpace.lg),
+                  Text(
+                    '记录内容',
+                    style: NmTextStyles.bodyStrong.copyWith(
+                      color: c.inkPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: NmSpace.xs),
+                  Text(
+                    record.content,
+                    style: NmTextStyles.body.copyWith(
+                      height: 1.75,
+                      color: c.inkSecondary,
+                    ),
+                  ),
+                ],
+                // AI 判断依据
+                if (record.aiReasoning.isNotEmpty) ...[
+                  const SizedBox(height: NmSpace.lg),
+                  Container(
+                    padding: const EdgeInsets.all(NmSpace.md),
+                    decoration: BoxDecoration(
+                      color: c.brandSoft,
+                      border: Border.all(color: c.brandBorder),
+                      borderRadius: BorderRadius.circular(NmTokens.radiusLg),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.auto_awesome_outlined,
+                              size: 16,
+                              color: c.brand,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'AI 判断依据',
+                              style: NmTextStyles.label.copyWith(
+                                fontSize: 13,
+                                color: c.brandStrong,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: NmSpace.xs),
+                        Text(
+                          record.aiReasoning,
+                          style: NmTextStyles.body.copyWith(
+                            height: 1.72,
+                            color: c.inkSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: NmSpace.sm),
+                        // 产品承诺提示：AI 结果需结合原文核实，不得省略。
+                        Text(
+                          'AI 提取结果，请结合原始消息核实',
+                          style: NmTextStyles.caption.copyWith(
+                            fontSize: 11.5,
+                            color: c.inkMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: NmSpace.lg),
+                _contextSection(),
+              ],
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _dragHandle() {
-    return SizedBox(
-      height: 24,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Container(
-          width: 36,
-          height: 4,
-          margin: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            color: NmTokens.borderLight,
-            borderRadius: BorderRadius.circular(NmTokens.radiusPill),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _header() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: NmTokens.gray100)),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.history, size: 18, color: NmTokens.indigo600),
-          SizedBox(width: 8),
-          Text(
-            '记录详情',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: NmTokens.textPrimary,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
   Widget _sourceLine(IconData icon, String text) {
+    final c = context.nmColors;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 14, color: NmTokens.gray500),
-        const SizedBox(width: 8),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 14, color: c.inkMuted),
+        ),
+        const SizedBox(width: NmSpace.xs),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(fontSize: 12, height: 1.6, color: NmTokens.textMuted),
+            style: NmTextStyles.caption.copyWith(
+              color: c.inkMuted,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ],
@@ -331,17 +294,21 @@ class _HistoryDetailSheetState extends State<HistoryDetailSheet> {
   }
 
   Widget _fact(String label, String value) {
+    final c = context.nmColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: NmTokens.textMuted)),
-        const SizedBox(height: 6),
+        Text(
+          label,
+          style: NmTextStyles.caption.copyWith(color: c.inkMuted),
+        ),
+        const SizedBox(height: 4),
         Text(
           value,
-          style: const TextStyle(
+          style: NmTextStyles.bodyStrong.copyWith(
             fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: NmTokens.textPrimary,
+            color: c.inkPrimary,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],

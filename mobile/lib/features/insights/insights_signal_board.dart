@@ -217,16 +217,6 @@ extension _InsightsSignalBoard on _InsightsPageState {
       ],
     );
   }
-
-  /// 页面底部说明卡（全站统一 NmInfoCard 与品牌钴蓝）。
-  Widget _infoCard() {
-    return const NmInfoCard(
-      icon: Icons.auto_awesome,
-      accent: NmTokens.primary,
-      title: '智能过滤已开启',
-      description: 'AI 已自动为您提取群聊关键信息，并过滤了无关的闲聊内容。',
-    );
-  }
 }
 
 /// 信号板右侧指标行：标签 + 数值（参与 [NmAnimatedNumber] 跳动）。

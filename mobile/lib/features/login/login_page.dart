@@ -6,12 +6,12 @@ import '../../core/nm_client.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
 
-/// 登录页。对应 `frontend/src/pages/login/login.vue`。
+/// 登录页（M4-2b：纳入 Calm Signal Workbench 语义色板与统一字阶，移除块级入场动效）。
 ///
 /// 行为对齐点：
-/// - 手机号正则与 H5 完全相同（`^1[3-9]\d{9}$`），而不是"10 位以上数字"这类近似判断。
-/// - 提交中禁用按钮并显示"验证中…"。
-/// - 失败时展示后端返回的原因，不显示自造的通用文案。
+/// - 手机号正则 `^1[3-9]\d{9}$`。
+/// - 提交中禁用按钮并显示「验证中...」。
+/// - 失败时展示后端返回原因，不伪造通用文案。
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.client, required this.onLoggedIn});
 
@@ -82,113 +82,129 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     return NmPage(
       center: true,
-      child: AnimatedPadding(
-        duration: NmTokens.motionBase,
-        curve: NmTokens.motionCurve,
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom * .28),
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom * 0.28,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const _Brand(),
-          const SizedBox(height: 28),
-          NmCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Text(
-                      '手机号登录',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: NmTokens.textPrimary,
+            const SizedBox(height: NmSpace.xl),
+            NmCard(
+              padding: const EdgeInsets.all(NmSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '手机号登录',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: NmTextStyles.pageTitle.copyWith(
+                            fontSize: 20,
+                            color: c.inkPrimary,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: NmTokens.bgSoft,
-                        borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+                      const SizedBox(width: NmSpace.xs),
+                      const NmBadge(
+                        label: '租户成员',
+                        tone: NmBadgeTone.brand,
+                        compact: true,
                       ),
-                      child: const Text(
-                        '租户成员',
-                        style: TextStyle(fontSize: 11, color: NmTokens.textSecondary),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  '使用已开通的手机号进入工作台',
-                  style: TextStyle(fontSize: 13, color: NmTokens.textMuted),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
-                    Text(
-                      '手机号',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: NmTokens.textPrimary),
-                    ),
-                    Text(
-                      '仅限已开通成员',
-                      style: TextStyle(fontSize: 11, color: NmTokens.textMuted),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                NmField(
-                  controller: _controller,
-                  hintText: '请输入手机号',
-                  keyboardType: TextInputType.phone,
-                  maxLength: 11,
-                  prefixIcon: const Icon(Icons.person_outline, size: 20, color: NmTokens.textMuted),
-                ),
-                if (_fieldMessage.isNotEmpty) ...[
-                  const SizedBox(height: 6),
+                    ],
+                  ),
+                  const SizedBox(height: NmSpace.xxs),
                   Text(
-                    _fieldMessage,
-                    style: const TextStyle(fontSize: 12, color: NmTokens.red600),
+                    '使用已开通的手机号进入工作台',
+                    style: NmTextStyles.caption.copyWith(
+                      fontSize: 13,
+                      color: c.inkMuted,
+                    ),
                   ),
-                ],
-                const SizedBox(height: 16),
-                NmButton(
-                  label: _loading ? '验证中...' : '进入工作台',
-                  loading: _loading,
-                  onPressed: _canSubmit ? _handleLogin : null,
-                  trailing: const Icon(Icons.chevron_right, size: 18, color: NmTokens.textInverse),
-                ),
-                if (_error.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  NmNotice(
-                    tone: NmNoticeTone.error,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.error_outline, size: 16, color: NmTokens.red600),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(_error)),
-                      ],
+                  const SizedBox(height: NmSpace.lg),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '手机号',
+                        style: NmTextStyles.label.copyWith(
+                          fontSize: 13,
+                          color: c.inkPrimary,
+                        ),
+                      ),
+                      Text(
+                        '仅限已开通成员',
+                        style: NmTextStyles.caption.copyWith(
+                          fontSize: 11.5,
+                          color: c.inkMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: NmSpace.xs),
+                  NmField(
+                    controller: _controller,
+                    hintText: '请输入手机号',
+                    keyboardType: TextInputType.phone,
+                    maxLength: 11,
+                    prefixIcon: Icon(
+                      Icons.phone_iphone_rounded,
+                      size: 19,
+                      color: c.inkMuted,
+                    ),
+                  ),
+                  if (_fieldMessage.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _fieldMessage,
+                      style: NmTextStyles.caption.copyWith(color: c.danger),
+                    ),
+                  ],
+                  const SizedBox(height: NmSpace.md),
+                  NmButton(
+                    label: _loading ? '验证中...' : '进入工作台',
+                    loading: _loading,
+                    onPressed: _canSubmit ? _handleLogin : null,
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: c.inkInverse,
+                    ),
+                  ),
+                  if (_error.isNotEmpty) ...[
+                    const SizedBox(height: NmSpace.sm),
+                    NmNotice(
+                      tone: NmNoticeTone.error,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.error_outline, size: 16, color: c.danger),
+                          const SizedBox(width: NmSpace.xs),
+                          Expanded(child: Text(_error)),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: NmSpace.sm),
+                  const NmNotice(
+                    child: Text(
+                      '暂不开放注册和密码登录。无法进入时，请联系管理员确认成员手机号已同步。',
                     ),
                   ),
                 ],
-                const SizedBox(height: 12),
-                const NmNotice(
-                  child: Text(
-                    '暂不开放注册和密码登录。无法进入时，请联系管理员确认成员手机号已同步。',
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-            const Text(
+            const SizedBox(height: NmSpace.lg),
+            Text(
               '企业/租户内部使用',
-              style: TextStyle(fontSize: 12, color: NmTokens.textMuted),
+              style: NmTextStyles.caption.copyWith(color: c.inkPlaceholder),
             ),
           ],
         ),
@@ -202,38 +218,36 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: NmTokens.motionEnter,
-      curve: NmTokens.motionCurve,
-      builder: (context, value, child) => Opacity(
-        opacity: value,
-        child: Transform.translate(offset: Offset(0, 12 * (1 - value)), child: child),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: NmTokens.primary,
-              borderRadius: BorderRadius.circular(NmTokens.radiusLg),
-              boxShadow: NmTokens.shadowCard,
-            ),
-            child: const Icon(Icons.auto_awesome, color: NmTokens.textInverse, size: 26),
+    final c = context.nmColors;
+    return Column(
+      children: [
+        Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: c.brand,
+            borderRadius: BorderRadius.circular(NmTokens.radiusLg),
+            boxShadow: NmTokens.shadowSubtle,
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'NeverMiss',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: NmTokens.textPrimary),
+          child: Icon(Icons.auto_awesome, color: c.inkInverse, size: 26),
+        ),
+        const SizedBox(height: NmSpace.sm),
+        Text(
+          'NeverMiss',
+          style: NmTextStyles.pageTitle.copyWith(
+            fontSize: 24,
+            color: c.inkPrimary,
           ),
-          const SizedBox(height: 4),
-          const Text(
-            '专属 AI 工作助理',
-            style: TextStyle(fontSize: 13, color: NmTokens.textMuted),
+        ),
+        const SizedBox(height: NmSpace.xxs),
+        Text(
+          '专属 AI 工作助理',
+          style: NmTextStyles.caption.copyWith(
+            fontSize: 13,
+            color: c.inkMuted,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

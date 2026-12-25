@@ -175,14 +175,14 @@ void main() {
 
       expect(find.byType(NmPageHeader), findsOneWidget);
       expect(find.byType(NmSectionHeader), findsNWidgets(3));
-      expect(find.byType(NmInfoCard), findsOneWidget);
+      expect(find.byType(NmInfoCard), findsNothing);
       expect(find.text('每日简报'), findsOneWidget);
       expect(find.text('TODAY / WORKSPACE'), findsOneWidget);
       expect(find.text('AI 每日总结'), findsOneWidget);
       expect(find.text('今日关键任务'), findsOneWidget);
       expect(find.text('工作日程表'), findsOneWidget);
       expect(find.text('今日收集的文件'), findsOneWidget);
-      expect(find.text('AI 智能驱动'), findsOneWidget);
+      expect(find.text('AI 智能驱动'), findsNothing);
       expect(find.text('确认 M4-1 前端设计系统定稿方向'), findsOneWidget);
       expect(find.text('NeverMiss-M4-设计系统评审稿.pdf'), findsOneWidget);
       expect(tester.takeException(), isNull);
