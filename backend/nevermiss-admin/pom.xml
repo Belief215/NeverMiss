@@ -74,6 +74,16 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Flyway 增量数据库迁移（版本由 Spring Boot 3.5.7 托管：11.7.2，Apache-2.0） -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>
+
         <!-- Validation -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

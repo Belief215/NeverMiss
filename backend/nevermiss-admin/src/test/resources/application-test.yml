@@ -12,6 +12,8 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     username: test-only-user
     password: ""
+  flyway:
+    enabled: false
   data:
     redis:
       host: 127.0.0.1
@@ -74,6 +76,8 @@ springdoc:
 nevermiss:
   service:
     token: ""
+  dev-seed:
+    enabled: false
   migration:
     multi-platform-account:
       enabled: false

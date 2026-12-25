@@ -25,24 +25,27 @@ class AssistantMessageSchemaTest {
         assertEquals(Integer.class, AssistantMessage.class.getDeclaredField("thinkingDurationMs").getType());
     }
 
-    @Test
-    void initSqlContainsReasoningColumns() throws IOException {
-        String initSql = Files.readString(Path.of("init.sql"));
+    private static final Path BASELINE_MIGRATION =
+            Path.of("src/main/resources/db/migration/V1__baseline_schema.sql");
 
-        assertTrue(initSql.contains("CREATE TABLE `assistant_message`"));
-        assertTrue(initSql.contains("`reasoning` longtext"));
-        assertTrue(initSql.contains("`thinking_duration_ms` int(11)"));
+    @Test
+    void baselineSchemaContainsReasoningColumns() throws IOException {
+        String schemaSql = Files.readString(BASELINE_MIGRATION);
+
+        assertTrue(schemaSql.contains("CREATE TABLE `assistant_message`"));
+        assertTrue(schemaSql.contains("`reasoning` longtext"));
+        assertTrue(schemaSql.contains("`thinking_duration_ms` int(11)"));
     }
 
     @Test
-    void initSqlReasoningColumnsLiveOnAssistantMessage() throws IOException {
-        String initSql = Files.readString(Path.of("init.sql"));
+    void baselineSchemaReasoningColumnsLiveOnAssistantMessage() throws IOException {
+        String schemaSql = Files.readString(BASELINE_MIGRATION);
 
         // Scoped check: the columns must be inside the assistant_message block,
         // not merely present somewhere in the file.
-        int start = initSql.indexOf("CREATE TABLE `assistant_message`");
-        int end = initSql.indexOf("ENGINE=InnoDB", start);
-        String block = initSql.substring(start, end);
+        int start = schemaSql.indexOf("CREATE TABLE `assistant_message`");
+        int end = schemaSql.indexOf("ENGINE=InnoDB", start);
+        String block = schemaSql.substring(start, end);
 
         assertTrue(block.contains("`reasoning` longtext"));
         assertTrue(block.contains("`thinking_duration_ms` int(11)"));

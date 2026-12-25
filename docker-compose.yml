@@ -20,9 +20,8 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
     volumes:
+      # 表结构与开发种子由 backend 启动时通过 Flyway 自动迁移（支持空卷新建与存量卷无损基线升级）
       - nevermiss-mysql-data:/var/lib/mysql
-      # 首次初始化空数据卷时自动建表并导入合成演示账号（13800138000）
-      - ./backend/nevermiss-admin/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
       interval: 10s
@@ -106,6 +105,13 @@ services:
       NEVERMISS_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-never-miss}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
       NEVERMISS_DB_USERNAME: ${MYSQL_USER:-nevermiss}
       NEVERMISS_DB_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中配置 MYSQL_PASSWORD（见 .env.example）}
+      # Flyway 仅管理纯结构迁移（classpath:db/migration）；存量卷自动 baseline-on-migrate=true 跳过 V1。
+      # 本地演示账号（13800138000）由独立 DevDemoSeedRunner 注入（不进 flyway_schema_history）：
+      # 关闭 NEVERMISS_DEV_SEED_ENABLED=false 仅停止后续注入，不影响 Flyway 校验；已注入演示账号需手动清理。
+      NEVERMISS_FLYWAY_ENABLED: ${NEVERMISS_FLYWAY_ENABLED:-true}
+      NEVERMISS_FLYWAY_BASELINE_ON_MIGRATE: ${NEVERMISS_FLYWAY_BASELINE_ON_MIGRATE:-true}
+      NEVERMISS_FLYWAY_LOCATIONS: ${NEVERMISS_FLYWAY_LOCATIONS:-classpath:db/migration}
+      NEVERMISS_DEV_SEED_ENABLED: ${NEVERMISS_DEV_SEED_ENABLED:-true}
       NEVERMISS_REDIS_HOST: redis
       NEVERMISS_REDIS_PORT: 6379
       NEVERMISS_REDIS_DATABASE: 0
