@@ -66,7 +66,7 @@ void main() {
 
         expect(find.byType(NmPageHeader), findsOneWidget);
         expect(find.text('历史记录'), findsOneWidget);
-        expect(find.text('MEMORY INDEX'), findsOneWidget);
+        expect(find.text('记忆索引'), findsOneWidget);
         expect(find.text('把重要的事找回来'), findsOneWidget);
         expect(find.text('确认 M4-2b 其余页面迁移清单'), findsOneWidget);
 
@@ -183,7 +183,7 @@ void main() {
         expect(find.byType(NmInfoCard), findsNothing);
         expect(find.text('添加来源'), findsNothing, reason: 'T6 已隐藏未接通流程的「添加来源」死按钮');
         expect(find.text('已连接群组'), findsOneWidget);
-        expect(find.text('SOURCE HEALTH'), findsOneWidget);
+        expect(find.text('来源健康'), findsOneWidget);
         expect(find.text('NeverMiss 核心研发群'), findsOneWidget);
         expect(find.text('群主 池鱼'), findsOneWidget);
         expect(find.text('关闭接收仅隐藏当前客户端展示，不会停止组织侧采集与处理'), findsOneWidget);
@@ -232,14 +232,9 @@ void main() {
 
       expect(find.byType(NmPageHeader), findsOneWidget);
       expect(find.byType(NmInfoCard), findsNothing);
-      expect(find.text('你的数据，由你决定'), findsOneWidget);
-
-      final accountCard = tester.widget<Container>(
-        find.byKey(const ValueKey('settings-account-card')),
-      );
-      final dec = accountCard.decoration as BoxDecoration;
-      expect(dec.color, NmColors.light.surfaceCard);
-      expect(dec.color, isNot(NmTokens.gray900));
+      expect(find.text('你的数据，由你决定'), findsNothing);
+      expect(find.byKey(const ValueKey('settings-account-card')), findsOneWidget);
+      expect(find.text('账号'), findsOneWidget);
 
       // 打开下载位置弹窗（NmDialog.show + StatefulWidget 输入控制器）
       await tester.ensureVisible(find.text('文件保存位置'));

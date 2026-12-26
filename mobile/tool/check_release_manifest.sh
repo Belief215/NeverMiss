@@ -49,13 +49,30 @@ if [ "$missing" -gt 0 ]; then
   exit 1
 fi
 
-# 反向检查：release **不得**携带 networkSecurityConfig。
-# 该配置只允许在 src/debug 出现，用于放行本地明文 HTTP。一旦它进入 release，
-# 生产流量就会被允许降级为明文——这是安全回归，必须在这里拦住。
-if "$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml 2>/dev/null | grep -qi "networkSecurityConfig"; then
-  echo "  ✗ release 包携带 networkSecurityConfig（明文放行不得进入 release）" >&2
+# T1 方案 A 安全基线检查：
+# Android XML 无法按 RFC1918/Tailscale CIDR 配置白名单，因此方案 A 在 manifest 挂载
+# network_security_config.xml 并在应用层由 ServerUrlValidator 强制拦截公网明文 http://。
+# 此处核验：1) manifest 已声明 networkSecurityConfig；2) XML 未信任自定义 CA / 绕过证书校验；
+# 3) 应用层护栏文件存在。
+if ! "$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml 2>/dev/null | grep -qi "networkSecurityConfig"; then
+  echo "  ✗ release 包缺少 networkSecurityConfig（方案 A 要求显式挂载配置）" >&2
   exit 1
 fi
-echo "  ✓ 未携带 networkSecurityConfig（release 强制 HTTPS）"
+echo "  ✓ 已绑定 networkSecurityConfig（方案 A）"
+
+NSC_XML="android/app/src/main/res/xml/network_security_config.xml"
+if [ ! -f "$NSC_XML" ]; then
+  echo "  ✗ 找不到 $NSC_XML" >&2
+  exit 1
+fi
+if grep -E 'src="user"|overridePins="true"' "$NSC_XML" >/dev/null 2>&1; then
+  echo "  ✗ $NSC_XML 放宽了证书信任链（不得信任用户 CA 或绕过证书校验）" >&2
+  exit 1
+fi
+if [ ! -f "lib/core/server_url_validator.dart" ]; then
+  echo "  ✗ 缺少应用层明文护栏 lib/core/server_url_validator.dart" >&2
+  exit 1
+fi
+echo "  ✓ 证书链未放宽，应用层 ServerUrlValidator 护栏就绪"
 
 echo "release manifest 自检通过"

@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import '../../api/assistant_api.dart';
 import '../../api/document_api.dart';
 import '../../core/auth_store.dart';
-import '../../core/download_policy.dart';
 import '../../core/download_service.dart';
 import '../../core/nm_client.dart';
 import '../../core/nm_exception.dart';
@@ -16,14 +15,15 @@ import '../../core/preferences_store.dart';
 import '../../models/nm_models.dart';
 import '../../core/sse.dart'
     show TextDelta, ThinkingDelta, ToolCallEvent, DocumentProposalEvent, DoneEvent, ErrorEvent;
-import '../../ui/nm_bottom_sheet.dart';
 import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
+import '../home/home_file_detail_sheet.dart' show homeFileTypeVisual;
 import 'chat_models.dart';
 import 'chat_turn_view.dart';
 import 'conversation_list.dart';
 import 'reference_file_picker.dart';
+import 'source_detail_sheet.dart';
 
 part 'chat_sheet_stream.dart';
 part 'chat_sheet_history.dart';
@@ -84,8 +84,9 @@ class ChatSheet extends StatefulWidget {
   /// 打开后自动发送的首个提问（快速提问入口用）。
   final String? initialPrompt;
 
-  /// 打开历史会话列表（由页面负责，避免会话逻辑在两处重复）。
-  final void Function(BuildContext sheetContext)? onOpenHistory;
+  /// 打开历史会话列表并返回选中的会话（由当前 ChatSheet 原地切换，不叠加抽屉路由）。
+  final Future<ConversationItem?> Function(BuildContext sheetContext)?
+      onOpenHistory;
 
   /// 一轮对话结束后通知页面刷新会话列表（标题/时间可能变化）。
   final VoidCallback? onSessionsChanged;
@@ -154,7 +155,7 @@ class _ChatSheetState extends State<ChatSheet> {
   final DownloadService _downloadService = DownloadService();
 
   /// 流式时思考链是否默认展开（本机偏好，按账号隔离）。
-  bool _expandThinking = false;
+  late bool _expandThinking;
 
   int _seed = 0;
 
@@ -167,6 +168,11 @@ class _ChatSheetState extends State<ChatSheet> {
         // 新建会话也要有 ID，否则后端无法建档（见 newConversationId 的说明）。
         newConversationId();
     _title = widget.initialTitle;
+    // 先同步取已预热偏好，避免点击快速提问首轮发消息时异步读盘尚未返回。
+    final peeked = PreferencesStore.peek(AuthStore.instance.accountIdSync);
+    _expandThinking = peeked?['expandThinkingWhileStreaming'] ??
+        PreferencesStore.defaults['expandThinkingWhileStreaming'] ??
+        true;
     _scrollController.addListener(_onScroll);
     _loadThinkingPreference();
     // 只有「打开已有会话」才加载历史；新建会话即使已有 ID 也没有记录。
@@ -196,7 +202,12 @@ class _ChatSheetState extends State<ChatSheet> {
     final accountId = await AuthStore.instance.accountId();
     final prefs = await PreferencesStore.read(accountId);
     if (!mounted) return;
-    setState(() => _expandThinking = prefs['expandThinkingWhileStreaming'] ?? false);
+    final next = prefs['expandThinkingWhileStreaming'] ??
+        PreferencesStore.defaults['expandThinkingWhileStreaming'] ??
+        true;
+    if (next != _expandThinking) {
+      setState(() => _expandThinking = next);
+    }
   }
 
   void _clearOrchestration() {
@@ -318,7 +329,7 @@ class _ChatSheetState extends State<ChatSheet> {
               ),
               if (widget.onOpenHistory != null)
                 IconButton(
-                  onPressed: () => widget.onOpenHistory!(context),
+                  onPressed: _openHistoryPicker,
                   icon: const Icon(Icons.history_rounded, size: 21),
                   color: c.inkSecondary,
                   tooltip: '历史对话',

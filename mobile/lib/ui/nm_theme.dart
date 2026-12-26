@@ -114,7 +114,7 @@ class NmColors extends ThemeExtension<NmColors> {
     inkSecondary: Color(0xFFCBD5E1),
     inkMuted: Color(0xFF94A3B8),
     inkPlaceholder: Color(0xFF64748B),
-    inkInverse: Color(0xFF0F172A),
+    inkInverse: Color(0xFFFFFFFF),
     brand: Color(0xFF3B82F6),
     brandStrong: Color(0xFF60A5FA),
     brandSoft: Color(0x262563EB),
@@ -270,7 +270,7 @@ abstract final class NmTheme {
         color: c.brand,
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.all(c.surfaceCard),
+        thumbColor: WidgetStateProperty.all(Colors.white),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? c.brand
@@ -316,9 +316,13 @@ abstract final class NmTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: NmTokens.textPrimary,
+        backgroundColor: brightness == Brightness.dark
+            ? c.surfaceElevated
+            : NmTokens.textPrimary,
         contentTextStyle: NmTextStyles.caption.copyWith(
-          color: NmTokens.textInverse,
+          color: brightness == Brightness.dark
+              ? c.inkPrimary
+              : NmTokens.textInverse,
           fontSize: 13,
         ),
         shape: RoundedRectangleBorder(

@@ -67,25 +67,30 @@ extension _GroupsCardWidgets on _GroupsPageState {
                       const SizedBox(height: NmSpace.xs),
                       Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: NmSpace.xs,
+                        spacing: NmSpace.sm,
                         runSpacing: 6,
                         children: [
                           _platformBadge(config),
-                          Text(
-                            members is int ? '$members 人' : '成员数 --',
-                            style: NmTextStyles.caption.copyWith(
-                              color: c.inkMuted,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.people_outline_rounded,
+                                size: 13,
+                                color: c.inkMuted,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                members is int ? '$members 人' : '成员数 --',
+                                style: NmTextStyles.caption.copyWith(
+                                  color: c.inkMuted,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
                           ),
                           // 平台群聊的群主；未同步到时整项不渲染（groups_owner_test 守门）。
-                          if (ownerName.isNotEmpty) ...[
-                            Text(
-                              '•',
-                              style: NmTextStyles.caption.copyWith(
-                                color: c.inkPlaceholder,
-                              ),
-                            ),
+                          if (ownerName.isNotEmpty)
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -104,21 +109,24 @@ extension _GroupsCardWidgets on _GroupsPageState {
                                 ),
                               ],
                             ),
-                          ],
-                          if (isActive) ...[
-                            Text(
-                              '•',
-                              style: NmTextStyles.caption.copyWith(
-                                color: c.inkPlaceholder,
-                              ),
+                          if (isActive)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.badge_outlined,
+                                  size: 13,
+                                  color: c.inkMuted,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '${group['sourceLabel']}',
+                                  style: NmTextStyles.caption.copyWith(
+                                    color: c.inkMuted,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              '${group['sourceLabel']}',
-                              style: NmTextStyles.caption.copyWith(
-                                color: c.inkMuted,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ],

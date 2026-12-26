@@ -85,5 +85,29 @@ void main() {
     test('GROUP 空 id 不可下载', () {
       expect(DownloadPolicy.resolve(source: 'GROUP', id: ''), isNull);
     });
+
+    test('非文件引用（task / insight / message）即使带 source=GROUP 也绝不可下载', () {
+      for (final kind in const ['task', 'TASK', 'insight', 'message']) {
+        expect(
+          DownloadPolicy.canDownload(type: kind, source: 'GROUP', id: '123'),
+          isFalse,
+          reason: '$kind 不得判定为可下载文件',
+        );
+        expect(
+          DownloadPolicy.resolve(
+            type: kind,
+            source: 'GROUP',
+            id: '123',
+            downloadUrl: 'https://example.com/fake',
+          ),
+          isNull,
+          reason: '$kind 绝不能解析出下载目标',
+        );
+      }
+      expect(
+        DownloadPolicy.resolve(type: 'file', source: 'GROUP', id: '123')?.groupFileId,
+        '123',
+      );
+    });
   });
 }

@@ -27,6 +27,7 @@ class PreferencesStore {
   static const Map<String, bool> defaults = {
     'expandThinkingWhileStreaming': true,
     'expandInsightReasoningByDefault': false,
+    'expandDailySummaryByDefault': false,
   };
 
   /// 白名单：只读写这些字段，避免脏数据进入存储。

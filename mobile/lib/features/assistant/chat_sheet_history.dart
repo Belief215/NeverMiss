@@ -119,6 +119,7 @@ extension _ChatSheetHistory on _ChatSheetState {
 
   /// 把非流式响应按流式同样的消息形态渲染（H5 约束 T1：两条路径驱动同一套 UI）。
   Future<void> _renderBuffered(Map<String, dynamic> data, int token) async {
+    String? renderedTextId;
     final events = data['events'];
     if (events is List) {
       for (final raw in events) {
@@ -138,15 +139,28 @@ extension _ChatSheetHistory on _ChatSheetState {
                     raw['status'] == 'failed' ? ChatStatus.failed : ChatStatus.done,
               )));
         } else if (type == 'text') {
-          await _typewriter('${raw['content'] ?? ''}', token);
+          renderedTextId = await _typewriter('${raw['content'] ?? ''}', token);
         }
       }
     }
 
     final text = '${data['text'] ?? ''}';
-    if (text.isNotEmpty && !_messages.any((m) => m is AssistantTextMessage)) {
-      await _typewriter(text, token);
+    if (text.isNotEmpty && renderedTextId == null) {
+      renderedTextId = await _typewriter(text, token);
     }
+
+    final citationsRaw = data['citations'];
+    final citations = citationsRaw is List
+        ? citationsRaw.whereType<Map<String, dynamic>>().toList()
+        : const <Map<String, dynamic>>[];
+    if (renderedTextId != null && citations.isNotEmpty && mounted && token == _orchestration) {
+      final idx = _messages.indexWhere((m) => m.id == renderedTextId);
+      if (idx != -1 && _messages[idx] is AssistantTextMessage) {
+        final msg = _messages[idx] as AssistantTextMessage;
+        _update(() => _messages[idx] = msg.copyWithText(citations: citations));
+      }
+    }
+
     final reasoning = '${data['reasoning'] ?? ''}';
     if (reasoning.isNotEmpty) {
       final thinking = _messages.whereType<ThinkingMessage>().lastOrNull;
@@ -168,7 +182,7 @@ extension _ChatSheetHistory on _ChatSheetState {
   ///
   /// 这不是装饰——非流式接口一次性返回全文，逐字呈现让用户能感知进度，
   /// 也让两条路径的观感一致。
-  Future<void> _typewriter(String fullText, int token) async {
+  Future<String> _typewriter(String fullText, int token) async {
     final message = AssistantTextMessage(
       id: _nextId('ai'),
       content: '',
@@ -205,5 +219,6 @@ extension _ChatSheetHistory on _ChatSheetState {
 
     _typewriterTimer = Timer(const Duration(milliseconds: 40), tick);
     await completer.future;
+    return message.id;
   }
 }

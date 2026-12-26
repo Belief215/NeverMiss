@@ -1,78 +1,6 @@
 part of 'chat_sheet.dart';
 
 extension _ChatSheetViews on _ChatSheetState {
-  /// 待确认的文档方案卡片（统一品牌钴蓝与发丝白卡）。
-  Widget _proposalCard(Map<String, dynamic> data) {
-    final c = context.nmColors;
-    final action = '${data['action'] ?? 'generate_document'}';
-    final kind = '${data['outputKind'] ?? data['targetFormat'] ?? ''}';
-    final (actionLabel, confirmLabel) = proposalActionLabels(action);
-    return NmCard(
-      margin: const EdgeInsets.symmetric(vertical: NmSpace.xs),
-      borderColor: c.brandBorder,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c.brandSoft,
-                  borderRadius: BorderRadius.circular(NmTokens.radiusSm),
-                ),
-                child: Icon(
-                  Icons.description_outlined,
-                  size: 16,
-                  color: c.brand,
-                ),
-              ),
-              const SizedBox(width: NmSpace.xs),
-              Text(
-                '待确认的文档方案',
-                style: NmTextStyles.bodyStrong.copyWith(color: c.inkPrimary),
-              ),
-            ],
-          ),
-          const SizedBox(height: NmSpace.sm),
-          Text(
-            '${data['fileName'] ?? '未命名文档'}',
-            style: NmTextStyles.cardTitle.copyWith(color: c.inkPrimary),
-          ),
-          const SizedBox(height: NmSpace.xxs),
-          Text(
-            '$actionLabel${kind.isEmpty ? '' : ' · $kind'}',
-            style: NmTextStyles.caption.copyWith(color: c.inkMuted),
-          ),
-          const SizedBox(height: NmSpace.md),
-          Row(
-            children: [
-              TextButton(
-                onPressed: _generating ? null : () => _dismissProposal(data),
-                style: TextButton.styleFrom(
-                  foregroundColor: c.inkSecondary,
-                  minimumSize: const Size(64, NmTokens.touchTarget),
-                ),
-                child: const Text('取消'),
-              ),
-              const Spacer(),
-              FilledButton(
-                onPressed: _generating ? null : () => _confirmProposal(data),
-                style: FilledButton.styleFrom(
-                  backgroundColor: c.brand,
-                  minimumSize: const Size(112, NmTokens.touchTarget),
-                ),
-                child: Text(_generating ? '处理中…' : confirmLabel),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _thread() {
     final c = context.nmColors;
     if (_loadingHistory) {
@@ -230,31 +158,7 @@ extension _ChatSheetViews on _ChatSheetState {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_referenceFiles.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(NmSpace.md, NmSpace.xs, NmSpace.md, 4),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final f in _referenceFiles)
-                    Chip(
-                      label: Text(
-                        f.name,
-                        style: NmTextStyles.caption.copyWith(
-                          fontSize: 11.5,
-                          color: c.inkPrimary,
-                        ),
-                      ),
-                      onDeleted: () => _update(() => _referenceFiles.remove(f)),
-                      deleteIcon: Icon(Icons.close, size: 14, color: c.inkMuted),
-                      visualDensity: VisualDensity.compact,
-                      backgroundColor: c.surfaceSubtle,
-                      side: BorderSide(color: c.borderHairline),
-                    ),
-                ],
-              ),
-            ),
+          if (_referenceFiles.isNotEmpty) _pendingAttachmentsBar(c),
           Padding(
             padding: const EdgeInsets.fromLTRB(NmSpace.md, NmSpace.xs, NmSpace.md, NmSpace.sm),
             child: Container(
@@ -268,13 +172,43 @@ extension _ChatSheetViews on _ChatSheetState {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  IconButton(
-                    onPressed: _streaming ? null : _showComposerTools,
-                    icon: const Icon(Icons.add_rounded, size: 23),
-                    color: c.brand,
-                    tooltip: '添加到对话',
-                    constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
-                    padding: EdgeInsets.zero,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      IconButton(
+                        onPressed: _streaming ? null : _pickReferenceFiles,
+                        icon: const Icon(Icons.attach_file_rounded, size: 21),
+                        color: _referenceFiles.isNotEmpty ? c.brand : c.inkSecondary,
+                        tooltip: '添加参考文件',
+                        constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+                        padding: EdgeInsets.zero,
+                      ),
+                      if (_referenceFiles.isNotEmpty)
+                        Positioned(
+                          right: 4,
+                          top: 4,
+                          child: IgnorePointer(
+                            child: Container(
+                              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: c.brand,
+                                borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+                              ),
+                              child: Text(
+                                '${_referenceFiles.length}',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.inkInverse,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                   Expanded(
                     child: TextField(
@@ -289,7 +223,9 @@ extension _ChatSheetViews on _ChatSheetState {
                         color: c.inkPrimary,
                       ),
                       decoration: InputDecoration(
-                        hintText: '向助理提问…',
+                        hintText: _referenceFiles.isNotEmpty
+                            ? '围绕已选参考文件提问…'
+                            : '向助理提问…',
                         hintStyle: TextStyle(
                           fontSize: 14,
                           color: c.inkPlaceholder,
@@ -346,6 +282,61 @@ extension _ChatSheetViews on _ChatSheetState {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// 紧凑横向待发附件条：单行滚动不挤压聊天消息区，支持逐个移除。
+  Widget _pendingAttachmentsBar(NmColors c) {
+    return SizedBox(
+      height: 42,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: NmScrollPhysics.bouncing,
+        padding: const EdgeInsets.fromLTRB(NmSpace.md, 4, NmSpace.md, 2),
+        itemCount: _referenceFiles.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final f = _referenceFiles[i];
+          final visual = homeFileTypeVisual(c, f.name);
+          return Container(
+            constraints: const BoxConstraints(maxWidth: 200),
+            padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+            decoration: BoxDecoration(
+              color: c.surfaceCard,
+              borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+              border: Border.all(color: c.brandBorder),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(visual.icon, size: 15, color: visual.fg),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    f.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: NmTextStyles.caption.copyWith(
+                      fontSize: 12,
+                      color: c.inkPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                InkWell(
+                  borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+                  onTap: () => _update(() => _referenceFiles.remove(f)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(Icons.close_rounded, size: 14, color: c.inkMuted),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

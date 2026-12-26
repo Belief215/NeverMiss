@@ -119,7 +119,27 @@ class PageCache {
     }
   }
 
-  /// 清空**当前账号**的页面缓存。退出登录时调用。
+  /// 统计当前账号在本地磁盘上的页面缓存条目数与字节大小。
+  static Future<({int count, int bytes})> measure() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final prefix = '$_prefix:$_scope:';
+      var count = 0;
+      var bytes = 0;
+      for (final key in prefs.getKeys()) {
+        if (!key.startsWith(prefix)) continue;
+        final raw = prefs.getString(key);
+        if (raw == null) continue;
+        count++;
+        bytes += utf8.encode(raw).length;
+      }
+      return (count: count, bytes: bytes);
+    } catch (_) {
+      return (count: 0, bytes: 0);
+    }
+  }
+
+  /// 清空**当前账号**的页面缓存。退出登录或手动清理缓存时调用。
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
     final prefix = '$_prefix:$_scope:';

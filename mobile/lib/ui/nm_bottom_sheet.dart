@@ -6,14 +6,7 @@ import 'nm_tokens.dart';
 
 /// 底部抽屉统一外壳（M4-2a 窗口规范）。
 ///
-/// 统一处理：**层级、顶圆角（24px）、统一遮罩、进出动画、顶部安全区、底部安全区、
-/// 键盘即时避让（无补间抖动）、拖拽条与左边缘侧滑返回**。
-///
-/// ## 两个真机实测不可破坏的硬约束
-/// 1. 必须 `useSafeArea: false` 并于打开前读取 `topInset`，保留 `viewInsets.bottom`
-///    让键盘避让生效，同时用 `SizedBox(height: topInset)` 确保不覆盖状态栏；
-/// 2. 高度取自 `LayoutBuilder` 父级约束，且高度容器**不得**用 `AnimatedContainer`
-///    补间（键盘自身已有系统动画，叠加补间会导致慢半拍与收起抖动）。
+/// 统一处理圆角、遮罩、进出动画、安全区、键盘即时避让（无补间抖动）、拖拽条与双侧侧滑返回。
 class NmBottomSheet extends StatelessWidget {
   const NmBottomSheet({
     super.key,
@@ -103,11 +96,6 @@ class NmBottomSheet extends StatelessWidget {
       builder: (ctx) {
         final c = ctx.nmColors;
         final keyboard = MediaQuery.of(ctx).viewInsets.bottom;
-        final maxHeight =
-            (MediaQuery.sizeOf(ctx).height - topInset - keyboard).clamp(
-          180.0,
-          double.infinity,
-        );
         final content = SafeArea(
           top: false,
           child: Column(
@@ -118,25 +106,31 @@ class NmBottomSheet extends StatelessWidget {
             ],
           ),
         );
-        return Padding(
-          padding: EdgeInsets.only(top: topInset, bottom: keyboard),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: backgroundColor ?? c.surfaceCard,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(NmTokens.sheetTopRadius),
+        return LayoutBuilder(
+          builder: (_, constraints) {
+            final maxHeight = (constraints.maxHeight - topInset - keyboard)
+                .clamp(180.0, double.infinity);
+            return Padding(
+              padding: EdgeInsets.only(bottom: keyboard),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: backgroundColor ?? c.surfaceCard,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(NmTokens.sheetTopRadius),
+                    ),
+                    boxShadow: NmTokens.shadowFloating,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: dismissible && enableEdgeSwipeBack
+                      ? NmEdgeSwipeBack(child: content)
+                      : content,
                 ),
-                boxShadow: NmTokens.shadowFloating,
               ),
-              clipBehavior: Clip.antiAlias,
-              child: dismissible && enableEdgeSwipeBack
-                  ? NmEdgeSwipeBack(child: content)
-                  : content,
-            ),
-          ),
+            );
+          },
         );
       },
     );
@@ -197,16 +191,10 @@ class NmBottomSheet extends StatelessWidget {
         final ceiling = (available - keyboard).clamp(180.0, available);
         final height = target.clamp(180.0, ceiling).toDouble();
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            SizedBox(height: topInset),
-            Padding(
-              padding: EdgeInsets.only(bottom: keyboard),
-              child: _panel(context, height),
-            ),
-          ],
+        // 面板贴底，height <= available 自然停在状态栏下沿，上方遮罩直通 ModalBarrier。
+        return Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
+          child: _panel(context, height),
         );
       },
     );
@@ -237,11 +225,7 @@ class NmBottomSheet extends StatelessWidget {
   }
 }
 
-/// 两段式可吸附且支持下拉关闭的抽屉宿主。
-///
-/// 当 `dismissible` 为 true 时，底层 `minChildSize` 下探至 `0.0` 并保留两段吸附锚点；
-/// 用户从列表区持续下滑超过回弹中线后自动平滑收缩并在接近底部时弹出路由，
-/// 消除传统 `DraggableScrollableSheet` 卡死在半屏关不掉的问题。
+/// 两段式可吸附且支持下拉/点遮罩关闭的抽屉宿主。
 class _NmDraggableSheetHost extends StatefulWidget {
   const _NmDraggableSheetHost({
     required this.topInset,
@@ -286,8 +270,6 @@ class _NmDraggableSheetHostState extends State<_NmDraggableSheetHost> {
   @override
   Widget build(BuildContext context) {
     final c = context.nmColors;
-    // 保留安全最小高度（>=22% 屏高，远大于拖拽条+标题栏），避免收缩到 0 时触发 RenderFlex 溢出；
-    // 一旦用户下拉越过收缩锚点即调用 maybePop 交给外层 BottomSheet 平滑滑出退场。
     final effectiveMin = widget.dismissible
         ? (widget.minChildSize * 0.45).clamp(0.22, 0.35)
         : widget.minChildSize;
@@ -297,44 +279,54 @@ class _NmDraggableSheetHostState extends State<_NmDraggableSheetHost> {
         if (s > effectiveMin && s < widget.maxChildSize) s,
     ]..sort();
 
-    return Padding(
-      padding: EdgeInsets.only(top: widget.topInset),
-      child: NmEdgeSwipeBack(
-        enabled: widget.dismissible && widget.enableEdgeSwipeBack,
-        child: NotificationListener<DraggableScrollableNotification>(
-          onNotification: (notification) {
-            if (widget.dismissible &&
-                notification.extent <= effectiveMin + 0.03) {
-              _triggerDismiss();
-              return true;
-            }
-            return false;
-          },
-          child: DraggableScrollableSheet(
-            initialChildSize: widget.initialChildSize,
-            minChildSize: effectiveMin,
-            maxChildSize: widget.maxChildSize,
-            snap: true,
-            snapSizes: filteredSnaps.isEmpty ? null : filteredSnaps,
-            builder: (sheetCtx, scrollController) => Container(
-              decoration: BoxDecoration(
-                color: widget.backgroundColor ?? c.surfaceCard,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(NmTokens.sheetTopRadius),
-                ),
-                boxShadow: NmTokens.shadowFloating,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  if (widget.showHandle) const NmSheetDragHandle(),
-                  Expanded(child: widget.builder(sheetCtx, scrollController)),
-                ],
-              ),
+    // expand: false + LayoutBuilder 约束高度：既避免占满全屏拦截遮罩点击，又确保尺寸随实际视口精确缩放。
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        final maxSheetHeight = (constraints.maxHeight - widget.topInset)
+            .clamp(240.0, double.infinity);
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxSheetHeight),
+          child: NotificationListener<DraggableScrollableNotification>(
+            onNotification: (notification) {
+              if (widget.dismissible &&
+                  notification.extent <= effectiveMin + 0.03) {
+                _triggerDismiss();
+                return true;
+              }
+              return false;
+            },
+            child: DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: widget.initialChildSize,
+              minChildSize: effectiveMin,
+              maxChildSize: widget.maxChildSize,
+              snap: true,
+              snapSizes: filteredSnaps.isEmpty ? null : filteredSnaps,
+              builder: (sheetCtx, scrollController) {
+                final content = Column(
+                  children: [
+                    if (widget.showHandle) const NmSheetDragHandle(),
+                    Expanded(child: widget.builder(sheetCtx, scrollController)),
+                  ],
+                );
+                return Container(
+                  decoration: BoxDecoration(
+                    color: widget.backgroundColor ?? c.surfaceCard,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(NmTokens.sheetTopRadius),
+                    ),
+                    boxShadow: NmTokens.shadowFloating,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: widget.dismissible && widget.enableEdgeSwipeBack
+                      ? NmEdgeSwipeBack(child: content)
+                      : content,
+                );
+              },
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

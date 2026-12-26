@@ -47,8 +47,13 @@ class _InsightsPageState extends State<InsightsPage> {
   bool _statsLoading = true;
   bool _statsError = false;
   List<ExtractedItem> _tasks = const [];
+  int _page = 1;
+  int _total = 0;
+  bool _loadingMore = false;
+  static const int _pageSize = 20;
 
   String _filter = 'ALL';
+  int _requestVersion = 0;
   final Set<String> _archiving = {};
   final NmSwipeGroupController _swipeGroup = NmSwipeGroupController(null);
 
@@ -122,53 +127,112 @@ class _InsightsPageState extends State<InsightsPage> {
   };
 
   Future<void> _load() async {
+    final version = ++_requestVersion;
+    final activeFilter = _filter;
     setState(() {
       // 已有缓存时不显示加载态——那正是切换时"闪一下"的来源。
-      _loading = !_fromCache;
-      _statsLoading = !_fromCache;
+      _loading = !(_fromCache && _tasks.isNotEmpty);
+      _statsLoading = !(_fromCache && _stats != null);
       _listError = false;
+      _page = 1;
+      _loadingMore = false;
     });
     try {
       final results = await Future.wait([
         _api.stats().then<Object?>((v) => v).catchError((_) => null),
         _api
-            .tasksPage(filterType: _filter)
+            .tasksPage(filterType: activeFilter, current: 1, size: _pageSize)
             .then<Object?>((v) => v)
             .catchError((_) => null),
       ]);
-      if (!mounted) return;
+      if (!mounted || version != _requestVersion) return;
 
       final statsRaw = results[0];
       final pageRaw = results[1];
 
       setState(() {
-        // 统计非法值 → 明确错误态；**不静默降级为 0**。
-        _stats = statsRaw is Map<String, dynamic> ? InsightStats.tryParse(statsRaw) : null;
-        _statsError = statsRaw == null || _stats == null;
+        // 统计非法值 → 明确错误态；若已有缓存统计则保留旧值并轻提示。
+        final parsedStats = statsRaw is Map<String, dynamic>
+            ? InsightStats.tryParse(statsRaw)
+            : null;
+        if (parsedStats != null) {
+          _stats = parsedStats;
+          _statsError = false;
+        } else if (_stats == null) {
+          _statsError = true;
+        }
 
         if (pageRaw is Map<String, dynamic>) {
-          _tasks = PageDto<ExtractedItem>.fromJson(pageRaw, ExtractedItem.fromJson).rows;
-        } else {
+          final dto = PageDto<ExtractedItem>.fromJson(
+            pageRaw,
+            ExtractedItem.fromJson,
+          );
+          _tasks = dto.rows;
+          _total = pageRaw['total'] is int ? pageRaw['total'] as int : dto.rows.length;
+        } else if (!(_fromCache && _tasks.isNotEmpty && activeFilter == 'ALL')) {
           _tasks = const [];
+          _total = 0;
           _listError = true;
+        } else {
+          showNmSnackBar(context, '洞察刷新失败，已保留上次数据');
         }
         if (_tasks.isNotEmpty || _stats != null) _fromCache = true;
       });
 
-      // 回写缓存供下次切换直接使用。**失败不影响主流程**——缓存是优化。
+      // 回写缓存：统计常写；列表仅在「全部」筛选下写，避免子筛选污染默认全量缓存。
       if (_stats != null) {
         unawaited(PageCache.write(CacheKeys.insightStats, _stats!.toJson()));
       }
-      unawaited(PageCache.write(
-        CacheKeys.insightTasks,
-        [for (final t in _tasks) t.toJson()],
-      ));
+      if (activeFilter == 'ALL' && pageRaw is Map<String, dynamic>) {
+        unawaited(PageCache.write(
+          CacheKeys.insightTasks,
+          [for (final t in _tasks) t.toJson()],
+        ));
+      }
     } finally {
-      if (mounted) {
+      if (mounted && version == _requestVersion) {
         setState(() {
           _loading = false;
           _statsLoading = false;
         });
+      }
+    }
+  }
+
+  bool get _hasMore => _total > _tasks.length;
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    final version = _requestVersion;
+    final nextPage = _page + 1;
+    setState(() => _loadingMore = true);
+    try {
+      final pageRaw = await _api.tasksPage(
+        filterType: _filter,
+        current: nextPage,
+        size: _pageSize,
+      );
+      if (!mounted || version != _requestVersion) return;
+      final dto = PageDto<ExtractedItem>.fromJson(
+        pageRaw,
+        ExtractedItem.fromJson,
+      );
+      final existingIds = {for (final t in _tasks) t.id};
+      final appended = [
+        for (final r in dto.rows)
+          if (r.id == null || !existingIds.contains(r.id)) r,
+      ];
+      setState(() {
+        _page = nextPage;
+        _tasks = [..._tasks, ...appended];
+        _total = pageRaw['total'] is int ? pageRaw['total'] as int : _tasks.length;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      showNmSnackBar(context, '加载更多失败，请重试');
+    } finally {
+      if (mounted && version == _requestVersion) {
+        setState(() => _loadingMore = false);
       }
     }
   }
@@ -193,7 +257,12 @@ class _InsightsPageState extends State<InsightsPage> {
 
   void _switchFilter(String key) {
     if (_filter == key) return;
-    setState(() => _filter = key);
+    setState(() {
+      _filter = key;
+      _tasks = const [];
+      _total = 0;
+      _page = 1;
+    });
     _load();
   }
 

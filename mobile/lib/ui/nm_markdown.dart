@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/markdown_parser.dart';
+import 'nm_theme.dart';
 import 'nm_tokens.dart';
 
 /// Markdown 渲染组件。对应 H5 的 `MarkdownMessage.vue`。
@@ -57,8 +58,9 @@ class _NmMarkdownState extends State<NmMarkdown> {
   @override
   Widget build(BuildContext context) {
     _resetRecognizers();
+    final c = context.nmColors;
     final blocks = NmMarkdownParser.parse(widget.content);
-    final baseColor = widget.textColor ?? NmTokens.textPrimary;
+    final baseColor = widget.textColor ?? c.inkPrimary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -68,11 +70,12 @@ class _NmMarkdownState extends State<NmMarkdown> {
   }
 
   Widget _buildBlock(BuildContext context, MdBlock block, Color color) {
+    final c = context.nmColors;
     switch (block) {
       case MdParagraph(:final children):
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
-          child: _inlineText(children, color),
+          child: _inlineText(context, children, color),
         );
 
       case MdHeading(:final level, :final children):
@@ -86,7 +89,7 @@ class _NmMarkdownState extends State<NmMarkdown> {
           padding: const EdgeInsets.only(top: 10, bottom: 4),
           child: Text.rich(
             TextSpan(
-              children: _toSpans(children, color),
+              children: _toSpans(context, children, color),
               style: TextStyle(
                 fontSize: size,
                 fontWeight: FontWeight.w700,
@@ -98,20 +101,20 @@ class _NmMarkdownState extends State<NmMarkdown> {
         );
 
       case MdCodeBlock(:final code, :final language):
-        return _codeBlock(code, language);
+        return _codeBlock(context, code, language);
 
       case MdBlockquote(:final children):
         return Container(
           margin: const EdgeInsets.symmetric(vertical: 6),
           padding: const EdgeInsets.only(left: 12),
-          decoration: const BoxDecoration(
-            border: Border(left: BorderSide(color: NmTokens.borderLight, width: 3)),
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: c.borderStrong, width: 3)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final child in children)
-                _buildBlock(context, child, NmTokens.textSecondary),
+                _buildBlock(context, child, c.inkSecondary),
             ],
           ),
         );
@@ -127,12 +130,12 @@ class _NmMarkdownState extends State<NmMarkdown> {
                 child: checked == null
                     ? Text(
                         ordered ? '$index.' : '•',
-                        style: const TextStyle(fontSize: 14, color: NmTokens.textMuted),
+                        style: TextStyle(fontSize: 14, color: c.inkMuted),
                       )
                     : Icon(
                         checked ? Icons.check_box : Icons.check_box_outline_blank,
                         size: 16,
-                        color: checked ? NmTokens.green600 : NmTokens.textMuted,
+                        color: checked ? c.success : c.inkMuted,
                       ),
               ),
               Expanded(
@@ -148,21 +151,11 @@ class _NmMarkdownState extends State<NmMarkdown> {
         );
 
       case MdTable(:final header, :final rows):
-        // **列宽必须显式给出内在宽度**。
-        //
-        // 这里外层套了横向滚动，Table 因此拿到**无界宽度**；而 Table 默认列宽是
-        // `FlexColumnWidth`，在无界约束下解析为 0——实测 4 列表格渲染为
-        // `Size(0.0, 686.0)`：宽度 0、高度 686，每个单元格逐字换行，看上去就是
-        // 「表格乱满」。换成内在宽度后同一表格实测 `99.8 × 40`。
-        //
-        // 注意不能用 `MaxColumnWidth(Intrinsic, Fixed)`「限宽」：它的语义是取两者
-        // **较大值**，实测超长单元格得到 2223px，等于没有上限。列宽按内容自适应，
-        // 内容过宽时由外层横向滚动承担，这也是移动端表格的通行做法。
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Table(
-            border: TableBorder.all(color: NmTokens.borderLight, width: 0.6),
+            border: TableBorder.all(color: c.borderStrong, width: 0.6),
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
             columnWidths: {
               for (var i = 0; i < header.length; i++)
@@ -174,10 +167,6 @@ class _NmMarkdownState extends State<NmMarkdown> {
                   for (final cell in header)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      // **必须走 inline 解析**：单元格里是原始 markdown
-                      // （`**加粗**`、`` `代码` ``、`[链接](url)`）。
-                      // 之前直接用 `Text(cell)` 会把星号与反引号原样显示，
-                      // 看上去就是"乱码"。
                       child: DefaultTextStyle.merge(
                         style: TextStyle(
                           fontSize: 13,
@@ -185,6 +174,7 @@ class _NmMarkdownState extends State<NmMarkdown> {
                           color: color,
                         ),
                         child: _inlineText(
+                          context,
                           NmMarkdownParser.parseInline(cell),
                           color,
                           fontSize: 13,
@@ -201,6 +191,7 @@ class _NmMarkdownState extends State<NmMarkdown> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                         child: _inlineText(
+                          context,
                           NmMarkdownParser.parseInline(cell),
                           color,
                           fontSize: 13,
@@ -213,15 +204,16 @@ class _NmMarkdownState extends State<NmMarkdown> {
         );
 
       case MdRule():
-        return const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Divider(height: 1, color: NmTokens.divider),
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Divider(height: 1, color: c.divider),
         );
     }
   }
 
   /// 行内富文本。[fontSize] 供表格等场景覆盖默认字号。
   Widget _inlineText(
+    BuildContext context,
     List<MdInline> items,
     Color color, {
     double fontSize = 14.5,
@@ -229,7 +221,7 @@ class _NmMarkdownState extends State<NmMarkdown> {
   }) {
     return Text.rich(
       TextSpan(
-        children: _toSpans(items, color, baseBold: bold),
+        children: _toSpans(context, items, color, baseBold: bold),
         style: TextStyle(
           fontSize: fontSize,
           height: 1.7,
@@ -241,7 +233,13 @@ class _NmMarkdownState extends State<NmMarkdown> {
   }
 
   /// 递归把行内节点转成 span。
-  List<InlineSpan> _toSpans(List<MdInline> items, Color color, {bool baseBold = false}) {
+  List<InlineSpan> _toSpans(
+    BuildContext context,
+    List<MdInline> items,
+    Color color, {
+    bool baseBold = false,
+  }) {
+    final c = context.nmColors;
     final spans = <InlineSpan>[];
     for (final item in items) {
       switch (item) {
@@ -251,42 +249,42 @@ class _NmMarkdownState extends State<NmMarkdown> {
           spans.add(
             TextSpan(
               text: code,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 13,
-                backgroundColor: NmTokens.bgSoft,
+                backgroundColor: c.surfaceSubtle,
               ),
             ),
           );
         case MdStrong(:final children):
           spans.add(
             TextSpan(
-              children: _toSpans(children, color),
+              children: _toSpans(context, children, color),
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           );
         case MdEmphasis(:final children):
           spans.add(
             TextSpan(
-              children: _toSpans(children, color),
+              children: _toSpans(context, children, color),
               style: const TextStyle(fontStyle: FontStyle.italic),
             ),
           );
         case MdStrike(:final children):
           spans.add(
             TextSpan(
-              children: _toSpans(children, color),
+              children: _toSpans(context, children, color),
               style: const TextStyle(decoration: TextDecoration.lineThrough),
             ),
           );
         case MdLink(:final children, :final href):
           spans.add(
             TextSpan(
-              children: _toSpans(children, color),
-              style: const TextStyle(
-                color: NmTokens.primary,
+              children: _toSpans(context, children, color),
+              style: TextStyle(
+                color: c.brand,
                 decoration: TextDecoration.underline,
-                decorationColor: NmTokens.primary,
+                decorationColor: c.brand,
               ),
               recognizer: _recognizerFor(href),
             ),
@@ -306,13 +304,14 @@ class _NmMarkdownState extends State<NmMarkdown> {
     return recognizer;
   }
 
-  Widget _codeBlock(String code, String language) {
+  Widget _codeBlock(BuildContext context, String code, String language) {
+    final c = context.nmColors;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
-        color: NmTokens.bgSoft,
+        color: c.surfaceSubtle,
         borderRadius: BorderRadius.circular(NmTokens.radiusMd),
-        border: Border.all(color: NmTokens.borderSoft),
+        border: Border.all(color: c.borderHairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -323,7 +322,7 @@ class _NmMarkdownState extends State<NmMarkdown> {
               children: [
                 Text(
                   language,
-                  style: const TextStyle(fontSize: 11, color: NmTokens.textMuted),
+                  style: TextStyle(fontSize: 11, color: c.inkMuted),
                 ),
                 const Spacer(),
                 if (widget.onCopyCode != null)
@@ -348,11 +347,11 @@ class _NmMarkdownState extends State<NmMarkdown> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
               child: Text(
                 code,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   height: 1.6,
                   fontFamily: 'monospace',
-                  color: NmTokens.textPrimary,
+                  color: c.inkPrimary,
                 ),
               ),
             ),

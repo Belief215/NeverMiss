@@ -14,4 +14,7 @@ public class AssistantCitationVO {
 
     @Schema(description = "展示标题")
     private String title;
+
+    @Schema(description = "文件来源（仅 type=file 时有值）: GROUP / GENERATED")
+    private String source;
 }

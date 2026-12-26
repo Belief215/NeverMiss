@@ -79,120 +79,124 @@ extension _HomeTasksSection on _HomePageState {
     };
     final owners = task.owners.take(3).toList();
 
-    return NmCard(
-      radius: NmTokens.radiusMd,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 14,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 3,
-            height: 40,
-            decoration: BoxDecoration(
-              color: barColor,
-              borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+    return NmPressable(
+      soft: true,
+      onTap: () => _openTaskDetail(task),
+      child: NmCard(
+        radius: NmTokens.radiusMd,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 3,
+              height: 40,
+              decoration: BoxDecoration(
+                color: barColor,
+                borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+              ),
             ),
-          ),
-          const SizedBox(width: NmSpace.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        task.title.isEmpty ? '未命名任务' : task.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: NmTextStyles.cardTitle.copyWith(
-                          color: c.inkPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: NmSpace.xs),
-                    Container(
-                      width: 20,
-                      height: 20,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: platformBg,
-                        borderRadius: BorderRadius.circular(NmTokens.radiusSm),
-                      ),
-                      child: Text(
-                        platform.label,
-                        style: NmTextStyles.micro.copyWith(
-                          fontSize: 10,
-                          letterSpacing: 0,
-                          color: platformFg,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: NmSpace.xs),
-                Row(
-                  children: [
-                    NmBadge(
-                      label: _taskTimeText(task),
-                      tone: badgeTone,
-                      icon: Icons.schedule,
-                      compact: true,
-                    ),
-                    if (task.groupName.isNotEmpty) ...[
-                      const SizedBox(width: NmSpace.xs),
+            const SizedBox(width: NmSpace.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
                       Expanded(
                         child: Text(
-                          '· ${task.groupName}',
-                          maxLines: 1,
+                          task.title.isEmpty ? '未命名任务' : task.title,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: NmTextStyles.caption.copyWith(
-                            color: c.inkMuted,
+                          style: NmTextStyles.cardTitle.copyWith(
+                            color: c.inkPrimary,
                           ),
                         ),
                       ),
-                    ] else
-                      const Spacer(),
-                    if ((task.fileCount ?? 0) > 0) ...[
                       const SizedBox(width: NmSpace.xs),
-                      Icon(
-                        Icons.attach_file,
-                        size: 13,
-                        color: c.inkMuted,
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        '${task.fileCount}',
-                        style: NmTextStyles.caption.copyWith(
-                          color: c.inkMuted,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      Container(
+                        width: 20,
+                        height: 20,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: platformBg,
+                          borderRadius: BorderRadius.circular(NmTokens.radiusSm),
+                        ),
+                        child: Text(
+                          platform.label,
+                          style: NmTextStyles.micro.copyWith(
+                            fontSize: 10,
+                            letterSpacing: 0,
+                            color: platformFg,
+                          ),
                         ),
                       ),
                     ],
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: NmSpace.xs),
+                  Row(
+                    children: [
+                      NmBadge(
+                        label: _taskTimeText(task),
+                        tone: badgeTone,
+                        icon: Icons.schedule,
+                        compact: true,
+                      ),
+                      if (task.groupName.isNotEmpty) ...[
+                        const SizedBox(width: NmSpace.xs),
+                        Expanded(
+                          child: Text(
+                            '· ${task.groupName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: NmTextStyles.caption.copyWith(
+                              color: c.inkMuted,
+                            ),
+                          ),
+                        ),
+                      ] else
+                        const Spacer(),
+                      if ((task.fileCount ?? 0) > 0) ...[
+                        const SizedBox(width: NmSpace.xs),
+                        Icon(
+                          Icons.attach_file,
+                          size: 13,
+                          color: c.inkMuted,
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          '${task.fileCount}',
+                          style: NmTextStyles.caption.copyWith(
+                            color: c.inkMuted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          if (owners.isNotEmpty) ...[
-            const SizedBox(width: NmSpace.sm),
-            _ownerAvatars(owners),
+            if (owners.isNotEmpty) ...[
+              const SizedBox(width: NmSpace.sm),
+              _ownerAvatars(owners),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
   Widget _ownerAvatars(List<String> owners) {
     final c = context.nmColors;
-    const palette = [
-      NmTokens.primary,
+    final palette = [
+      c.brand,
       NmTokens.indigo600,
-      NmTokens.textSecondary,
-      NmTokens.green600,
+      c.inkSecondary,
+      c.success,
     ];
     return SizedBox(
       width: 26.0 + (owners.length - 1) * 16.0,
@@ -216,7 +220,7 @@ extension _HomeTasksSection on _HomePageState {
                   style: NmTextStyles.micro.copyWith(
                     fontSize: 11,
                     letterSpacing: 0,
-                    color: c.inkInverse,
+                    color: Colors.white,
                   ),
                 ),
               ),

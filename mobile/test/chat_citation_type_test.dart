@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nevermiss_mobile/core/download_service.dart';
+import 'package:nevermiss_mobile/core/nm_client.dart';
 import 'package:nevermiss_mobile/features/assistant/chat_models.dart';
 import 'package:nevermiss_mobile/features/assistant/chat_turn_view.dart';
+import 'package:nevermiss_mobile/features/assistant/source_detail_sheet.dart';
+import 'package:nevermiss_mobile/ui/nm_theme.dart';
 
 /// 回归（维护者反馈「相关来源全都视作文件，完全不分洞察和任务」）：
 ///
@@ -36,13 +40,13 @@ void main() {
   }
 
   group('来源类型区分', () {
-    testWidgets('任务来源显示任务徽标与文件类图标', (tester) async {
+    testWidgets('任务来源显示任务徽标与待办勾选图标', (tester) async {
       await pump(tester, turnWithCitations([
         {'type': 'task', 'id': '1', 'title': '接口联调'},
       ]));
 
       expect(find.text('任务'), findsOneWidget);
-      expect(find.byIcon(Icons.insert_drive_file_outlined), findsWidgets);
+      expect(find.byIcon(Icons.task_alt_rounded), findsWidgets);
     });
 
     testWidgets('洞察来源显示洞察徽标与趋势图标', (tester) async {
@@ -95,6 +99,85 @@ void main() {
       ]));
 
       expect(find.text('任务'), findsOneWidget);
+    });
+  });
+
+  group('SourceDetailSheet 严格区分文件与非文件来源', () {
+    Future<void> pumpSheet(
+      WidgetTester tester,
+      Map<String, dynamic> citation,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: NmTheme.light(),
+          home: Scaffold(
+            body: SourceDetailSheet(
+              client: NmClient(),
+              citation: citation,
+              downloadService: DownloadService(),
+              onSaved: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('task 来源即便误带 source=GROUP 也绝不显示在线文件或下载按钮',
+        (tester) async {
+      await pumpSheet(tester, {
+        'type': 'task',
+        'id': '42',
+        'title': '周五前完成接口联调',
+        'source': 'GROUP',
+        'groupName': '核心研发群',
+      });
+
+      expect(find.text('任务来源'), findsOneWidget);
+      expect(find.text('周五前完成接口联调'), findsOneWidget);
+      expect(find.text('在线文件'), findsNothing);
+      expect(find.text('下载'), findsNothing);
+      expect(find.text('该文件当前没有可用的下载地址。'), findsNothing);
+      await tester.pump(const Duration(seconds: 12));
+    });
+
+    testWidgets('insight 来源显示洞察来源且无下载入口', (tester) async {
+      await pumpSheet(tester, {
+        'type': 'insight',
+        'id': '99',
+        'title': '项目交付存在延期风险',
+        'source': 'GROUP',
+      });
+
+      expect(find.text('洞察来源'), findsOneWidget);
+      expect(find.text('在线文件'), findsNothing);
+      expect(find.text('下载'), findsNothing);
+      await tester.pump(const Duration(seconds: 12));
+    });
+
+    testWidgets('file 来源正常展示在线文件与下载按钮', (tester) async {
+      await pumpSheet(tester, {
+        'type': 'file',
+        'id': '77',
+        'title': '架构评审.pdf',
+        'source': 'GROUP',
+      });
+
+      expect(find.text('在线文件'), findsOneWidget);
+      expect(find.text('架构评审.pdf'), findsOneWidget);
+      expect(find.text('下载'), findsOneWidget);
+    });
+
+    testWidgets('GENERATED 文件展示助理生成文件徽标与下载按钮', (tester) async {
+      await pumpSheet(tester, {
+        'type': 'file',
+        'id': '88',
+        'title': '周报汇总.docx',
+        'source': 'GENERATED',
+      });
+
+      expect(find.text('助理生成文件'), findsOneWidget);
+      expect(find.text('下载'), findsOneWidget);
     });
   });
 }

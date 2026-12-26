@@ -157,6 +157,7 @@ public class AiServiceHttpClient implements AiServiceClient {
                 citation.setType(citationObj.getStr("type"));
                 citation.setId(citationObj.getStr("id"));
                 citation.setTitle(citationObj.getStr("title"));
+                citation.setSource(citationObj.getStr("source"));
                 citationList.add(citation);
             }
         }

@@ -57,10 +57,10 @@ extension _InsightsSignalBoard on _InsightsPageState {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        "TODAY'S SIGNAL",
+                        '今日信号',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: NmTextStyles.micro.copyWith(color: c.brand),
+                        style: NmTextStyles.label.copyWith(color: c.brand),
                       ),
                     ),
                     const SizedBox(width: NmSpace.xs),
@@ -212,6 +212,26 @@ extension _InsightsSignalBoard on _InsightsPageState {
                   ? null
                   : () => _archive(_tasks[i]),
               child: _insightCard(_tasks[i]),
+            ),
+          ),
+        if (_hasMore)
+          Padding(
+            padding: const EdgeInsets.only(top: NmSpace.md),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: _loadingMore ? null : _loadMore,
+                child: _loadingMore
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: c.brand,
+                        ),
+                      )
+                    : Text('加载更多（已展示 ${_tasks.length} / $_total 条）'),
+              ),
             ),
           ),
       ],

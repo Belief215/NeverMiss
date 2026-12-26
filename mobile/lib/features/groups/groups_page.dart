@@ -138,15 +138,19 @@ class _GroupsPageState extends State<GroupsPage> {
       _writeCache();
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        // 有缓存时不把错误铺满界面——用户手上的数据仍然可用。
-        if (!_fromCache) _error = '$e';
-        _groups = const [];
-        _sourceCount = 0;
-        _enabledCount = 0;
-        _memberCount = 0;
-        _statsRevision++;
-      });
+      if (_fromCache && _groups.isNotEmpty) {
+        // 有缓存数据时保留列表与统计，不把页面清空为 0，仅轻提示刷新失败。
+        showNmSnackBar(context, '群聊列表刷新失败，已保留上次数据');
+      } else {
+        setState(() {
+          _error = '$e';
+          _groups = const [];
+          _sourceCount = 0;
+          _enabledCount = 0;
+          _memberCount = 0;
+          _statsRevision++;
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

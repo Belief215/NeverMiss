@@ -13,27 +13,36 @@ import '../../ui/nm_widgets.dart';
 
 /// 参考文件选择器（M4-2a：接入 `NmSheetHeader`、品牌钴蓝体系与 `NmScrollPhysics`）。
 ///
-/// 保持核心业务语义：300ms 搜索防抖、本地勾选无副作用、仅底部按钮提交选择。
+/// 保持核心业务语义：300ms 搜索防抖、跨搜索保留勾选、重开回显已选、仅底部按钮提交选择。
 class ReferenceFilePicker extends StatefulWidget {
   const ReferenceFilePicker({
     super.key,
     required this.client,
     this.multiSelect = false,
+    this.initialSelected = const [],
   });
 
   final NmClient client;
   final bool multiSelect;
+
+  /// 已选中的文件（用于重开选择器时回显，避免覆盖旧选择）。
+  final List<FileInfo> initialSelected;
 
   /// 返回用户确认的文件；取消返回 null。
   static Future<List<FileInfo>?> show(
     BuildContext context, {
     required NmClient client,
     bool multiSelect = false,
+    List<FileInfo> initialSelected = const [],
   }) {
     return NmBottomSheet.show<List<FileInfo>>(
       context,
       heightFactor: 0.88,
-      child: ReferenceFilePicker(client: client, multiSelect: multiSelect),
+      child: ReferenceFilePicker(
+        client: client,
+        multiSelect: multiSelect,
+        initialSelected: initialSelected,
+      ),
     );
   }
 
@@ -49,7 +58,9 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
   bool _loading = false;
   String _error = '';
   List<FileInfo> _files = const [];
-  final Set<String> _selected = {};
+  late final Map<String, FileInfo> _selectedById = {
+    for (final f in widget.initialSelected) f.id: f,
+  };
 
   @override
   void initState() {
@@ -94,23 +105,27 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
     final id = file.id;
     setState(() {
       if (widget.multiSelect) {
-        _selected.contains(id) ? _selected.remove(id) : _selected.add(id);
+        if (_selectedById.containsKey(id)) {
+          _selectedById.remove(id);
+        } else {
+          _selectedById[id] = file;
+        }
       } else {
-        _selected
+        _selectedById
           ..clear()
-          ..add(id);
+          ..[id] = file;
       }
     });
   }
 
   void _confirm() {
-    final picked = _files.where((f) => _selected.contains(f.id)).toList();
-    Navigator.of(context).pop(picked);
+    Navigator.of(context).pop(_selectedById.values.toList());
   }
 
   String get _confirmLabel {
-    if (_selected.isNotEmpty) return '使用 (${_selected.length})';
-    return '使用';
+    if (_selectedById.isNotEmpty) return '确认 (${_selectedById.length})';
+    if (widget.initialSelected.isNotEmpty) return '清空已选';
+    return '确认';
   }
 
   @override
@@ -233,61 +248,43 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
 
   Widget _skeleton() {
     final c = context.nmColors;
-    return ListView(
+    Widget bar(double width, double height) => Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: c.surfaceSubtle,
+            borderRadius: BorderRadius.circular(6),
+          ),
+        );
+    return ListView.builder(
       physics: NmScrollPhysics.sheet,
       padding: const EdgeInsets.symmetric(horizontal: NmSpace.md),
-      children: [
-        for (var i = 0; i < 4; i++)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: NmPulseBreath(
-              child: Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: c.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(NmTokens.radiusSm),
-                    ),
-                  ),
-                  const SizedBox(width: NmSpace.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          height: 14,
-                          width: 180,
-                          decoration: BoxDecoration(
-                            color: c.surfaceSubtle,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                        ),
-                        const SizedBox(height: NmSpace.xs),
-                        Container(
-                          height: 11,
-                          width: 120,
-                          decoration: BoxDecoration(
-                            color: c.surfaceSubtle,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+      itemCount: 4,
+      itemBuilder: (_, _) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: NmPulseBreath(
+          child: Row(
+            children: [
+              bar(38, 38),
+              const SizedBox(width: NmSpace.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [bar(180, 14), const SizedBox(height: NmSpace.xs), bar(120, 11)],
+                ),
               ),
-            ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 
   Widget _fileRow(FileInfo file) {
     final c = context.nmColors;
     final isGenerated = file.source == 'GENERATED';
-    final chosen = _selected.contains(file.id);
+    final chosen = _selectedById.containsKey(file.id);
+    final formattedTime = relativeUploadTime(file.uploadTime);
 
     return InkWell(
       onTap: () => _toggle(file),
@@ -354,10 +351,10 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
                           ),
                         ),
                       ],
-                      if (file.uploadTime.isNotEmpty) ...[
+                      if (formattedTime.isNotEmpty) ...[
                         const SizedBox(width: NmSpace.xs),
                         Text(
-                          file.uploadTime,
+                          formattedTime,
                           style: NmTextStyles.caption.copyWith(
                             fontSize: 11,
                             color: c.inkPlaceholder,
@@ -398,7 +395,8 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
 
   Widget _footer() {
     final c = context.nmColors;
-    final canConfirm = _selected.isNotEmpty;
+    final count = _selectedById.length;
+    final canConfirm = count > 0 || widget.initialSelected.isNotEmpty;
     return Container(
       padding: const EdgeInsets.fromLTRB(20, NmSpace.sm, 20, NmSpace.sm),
       decoration: BoxDecoration(
@@ -410,32 +408,31 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _selected.isEmpty ? '尚未选择文件' : '已选择 ${_selected.length} 个文件',
-                    style: NmTextStyles.bodyStrong.copyWith(
-                      fontSize: 13.5,
-                      color: c.inkPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _selected.isEmpty ? '0 个文件' : '当前会话',
-                    style: NmTextStyles.caption.copyWith(
-                      fontSize: 11,
-                      color: c.inkMuted,
-                    ),
-                  ),
-                ],
+              child: Text(
+                count == 0 ? '轻点文件添加为参考资料' : '已选择 $count 个参考文件',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: NmTextStyles.bodyStrong.copyWith(
+                  fontSize: 13.5,
+                  color: count == 0 ? c.inkMuted : c.inkPrimary,
+                ),
               ),
             ),
+            if (count > 0)
+              TextButton(
+                onPressed: () => setState(_selectedById.clear),
+                style: TextButton.styleFrom(
+                  foregroundColor: c.inkMuted,
+                  minimumSize: const Size(0, NmTokens.touchTarget),
+                ),
+                child: const Text('清空'),
+              ),
+            const SizedBox(width: NmSpace.xs),
             FilledButton(
               onPressed: canConfirm ? _confirm : null,
               style: FilledButton.styleFrom(
                 backgroundColor: c.brand,
-                minimumSize: const Size(112, NmTokens.touchTarget),
+                minimumSize: const Size(104, NmTokens.touchTarget),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(NmTokens.radiusPill),
                 ),

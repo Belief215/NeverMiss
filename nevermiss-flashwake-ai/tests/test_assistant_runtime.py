@@ -274,6 +274,25 @@ class AssistantRuntimeTest(unittest.TestCase):
         self.assertEqual(tool_event.status, "success")
         self.assertEqual(tool_event.label, "查询任务")
         self.assertEqual(result.citations[0].type, "task")
+        self.assertIsNone(result.citations[0].source)
+
+    def test_citations_only_assign_source_for_files(self):
+        provider = FakeProvider([
+            AssistantTurn(tool_calls=[
+                ToolCallRequest(id="c1", name="query_tasks", arguments="{}"),
+                ToolCallRequest(id="c2", name="query_insights", arguments="{}"),
+                ToolCallRequest(id="c3", name="query_files", arguments="{}"),
+            ]),
+            AssistantTurn(content="汇总完成。"),
+        ])
+        result = self._runtime(provider).execute(request())
+        by_type = {c.type: c for c in result.citations}
+        self.assertIn("task", by_type)
+        self.assertIsNone(by_type["task"].source)
+        if "insight" in by_type:
+            self.assertIsNone(by_type["insight"].source)
+        if "file" in by_type:
+            self.assertEqual(by_type["file"].source, "GROUP")
 
     def test_unknown_tool_from_model_is_rejected(self):
         provider = FakeProvider([

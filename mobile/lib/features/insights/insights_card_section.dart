@@ -25,11 +25,13 @@ extension _InsightsCardSection on _InsightsPageState {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.all(NmSpace.md),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            InkWell(
+              onTap: () => _openDetail(task),
+              child: Padding(
+                padding: const EdgeInsets.all(NmSpace.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                   Container(
                     width: 38,
                     height: 38,
@@ -153,10 +155,11 @@ extension _InsightsCardSection on _InsightsPageState {
                             ),
                           ],
                         ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             Divider(height: 1, color: c.divider),

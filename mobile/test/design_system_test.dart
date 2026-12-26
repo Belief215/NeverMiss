@@ -177,7 +177,7 @@ void main() {
       expect(find.byType(NmSectionHeader), findsNWidgets(3));
       expect(find.byType(NmInfoCard), findsNothing);
       expect(find.text('每日简报'), findsOneWidget);
-      expect(find.text('TODAY / WORKSPACE'), findsOneWidget);
+      expect(find.text('今日工作台'), findsOneWidget);
       expect(find.text('AI 每日总结'), findsOneWidget);
       expect(find.text('今日关键任务'), findsOneWidget);
       expect(find.text('工作日程表'), findsOneWidget);
@@ -204,7 +204,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('每日简报'), findsOneWidget);
-      expect(find.text('TODAY / WORKSPACE'), findsOneWidget);
+      expect(find.text('今日工作台'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.pump(const Duration(seconds: 16));

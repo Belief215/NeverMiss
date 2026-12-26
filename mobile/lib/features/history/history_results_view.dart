@@ -22,24 +22,43 @@ extension _HistoryResultsView on _HistoryPageState {
           )
         else
           _reviewList(),
-        SizedBox(
-          width: double.infinity,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              NmSpace.md,
-              NmSpace.lg,
-              NmSpace.md,
-              NmSpace.xs,
+        if (_truncated)
+          Padding(
+            padding: const EdgeInsets.only(top: NmSpace.md),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: _loadingMore ? null : _loadMore,
+                child: _loadingMore
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: c.brand,
+                        ),
+                      )
+                    : Text('加载更多（已展示 ${_rows.length} / $_total 条）'),
+              ),
             ),
-            child: Text(
-              _truncated
-                  ? '已展示最近 ${_rows.length} 条，可缩小时间范围继续查找'
-                  : '已展示当前范围内的全部记录',
-              textAlign: TextAlign.center,
-              style: NmTextStyles.caption.copyWith(color: c.inkPlaceholder),
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                NmSpace.md,
+                NmSpace.lg,
+                NmSpace.md,
+                NmSpace.xs,
+              ),
+              child: Text(
+                '已展示当前范围内的全部记录',
+                textAlign: TextAlign.center,
+                style: NmTextStyles.caption.copyWith(color: c.inkPlaceholder),
+              ),
             ),
           ),
-        ),
       ],
     );
   }

@@ -412,10 +412,16 @@ class AssistantRuntime:
             title = record.get("title") or record.get("fileName") or record.get("name")
             if record_id is None or not title:
                 continue
+            # 仅文件类型透传 GROUP / GENERATED 来源；任务与洞察保持 None，
+            # 防止下游将其误识别为可下载群文件。
+            source = (
+                str(record.get("source") or "GROUP")
+                if citation_type == "file"
+                else None
+            )
             result.citations.append(CitationDTO(
                 type=citation_type,
                 id=str(record_id),
                 title=str(title),
-                # 透传来源，供前端区分"群聊收到"与"助理生成"
-                source=str(record.get("source") or "GROUP"),
+                source=source,
             ))

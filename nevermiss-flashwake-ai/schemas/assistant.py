@@ -174,6 +174,6 @@ class CitationDTO(BaseModel):
     type: str
     id: str
     title: str
-    # 来源：GROUP=群聊收到；GENERATED=助理生成。
-    # 前端据此区分标注，避免把生成物显示成"关联群聊信源"。
-    source: str = "GROUP"
+    # 文件来源（仅 type="file" 时有值）：GROUP=群聊收到；GENERATED=助理生成。
+    # 任务 / 洞察等非文件来源必须为 None，避免前端误判为可下载群文件。
+    source: Optional[str] = None

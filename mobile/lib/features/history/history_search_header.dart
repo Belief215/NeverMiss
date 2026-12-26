@@ -101,10 +101,7 @@ extension _HistorySearchHeader on _HistoryPageState {
           if (_keywordController.text.isNotEmpty)
             InkWell(
               borderRadius: BorderRadius.circular(NmTokens.radiusPill),
-              onTap: () {
-                _keywordController.clear();
-                _load();
-              },
+              onTap: _clearKeyword,
               child: SizedBox(
                 width: NmTokens.touchTarget,
                 height: NmTokens.touchTarget,

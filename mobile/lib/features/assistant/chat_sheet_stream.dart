@@ -35,9 +35,24 @@ extension _ChatSheetStream on _ChatSheetState {
     });
   }
 
-  Future<void> _runConversation(String question) async {
+  Future<void> _runConversation(
+    String question, {
+    List<FileInfo>? explicitRefs,
+  }) async {
     final token = ++_orchestration;
     _settled = false;
+
+    final attachedRefs = List<FileInfo>.of(explicitRefs ?? _referenceFiles);
+    final attachedMaps = <Map<String, dynamic>>[
+      for (final f in attachedRefs)
+        {
+          'id': f.id,
+          'name': f.name,
+          'fileName': f.name,
+          'source': f.source,
+          'size': f.size,
+        },
+    ];
 
     final thinking = ThinkingMessage(
       id: _nextId('think'),
@@ -47,8 +62,14 @@ extension _ChatSheetStream on _ChatSheetState {
       collapsed: !_expandThinking,
     );
     _update(() {
-      _messages.add(UserMessage(id: _nextId('user'), content: question));
+      _messages.add(UserMessage(
+        id: _nextId('user'),
+        content: question,
+        references: attachedMaps,
+      ));
       _messages.add(thinking);
+      // 发送后立即清空待发附件区，避免同一批文件被黏附到后续所有提问。
+      if (explicitRefs == null) _referenceFiles.clear();
       _streaming = true;
     });
     _scrollToBottom();
@@ -83,17 +104,25 @@ extension _ChatSheetStream on _ChatSheetState {
       _update(() => _messages[index] = update(_messages[index]));
     }
 
-    // H5：只带最近 20 条上下文，避免请求体无限增长。
+    // 带上最近 20 条完整多轮对话上下文（包含用户与助理消息），避免丢失模型前文或截断最新提问。
+    final historyMessages = <Map<String, String>>[
+      for (final m in _messages)
+        if (m is UserMessage)
+          {'role': 'user', 'content': m.content}
+        else if (m is AssistantTextMessage && m.content.trim().isNotEmpty)
+          {'role': 'assistant', 'content': m.content},
+    ];
+    final recentMessages = historyMessages.length > 20
+        ? historyMessages.sublist(historyMessages.length - 20)
+        : historyMessages;
+
     final payload = <String, dynamic>{
       // 始终下发：后端以此建立/更新会话记录。H5 同样始终发送
       // （`conversationId: activeSessionId.value`）。
       if (_conversationId != null) 'conversationId': _conversationId,
-      if (_referenceFiles.isNotEmpty)
-        'referenceFileIds': [for (final f in _referenceFiles) f.id],
-      'messages': [
-        for (final m in _messages.whereType<UserMessage>())
-          {'role': 'user', 'content': m.content},
-      ].take(20).toList(),
+      if (attachedRefs.isNotEmpty)
+        'referenceFileIds': [for (final f in attachedRefs) f.id],
+      'messages': recentMessages,
     };
 
     _cancelToken = CancelToken();

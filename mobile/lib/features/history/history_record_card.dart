@@ -39,8 +39,8 @@ class HistoryRecordCard extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: NmSpace.md),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: NmTokens.divider)),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: c.divider)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,7 +50,9 @@ class HistoryRecordCard extends StatelessWidget {
                 height: 38,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: meta.background,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? meta.color.withValues(alpha: 0.18)
+                      : meta.background,
                   borderRadius: BorderRadius.circular(NmTokens.radiusSm),
                 ),
                 child: Icon(_iconFor(record.itemType), size: 19, color: meta.color),

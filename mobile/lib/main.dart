@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/app_preferences.dart';
 import 'core/auth_store.dart';
 import 'core/download_preferences_store.dart';
 import 'core/nm_client.dart';
@@ -30,15 +31,20 @@ class NeverMissApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'NeverMiss',
-      debugShowCheckedModeBanner: false,
-      navigatorKey: navigatorKey,
-      scaffoldMessengerKey: scaffoldMessengerKey,
-      theme: NmTheme.light(),
-      home: _Bootstrap(
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: AppPreferences.themeModeNotifier,
+      builder: (_, themeMode, _) => MaterialApp(
+        title: 'NeverMiss',
+        debugShowCheckedModeBanner: false,
         navigatorKey: navigatorKey,
         scaffoldMessengerKey: scaffoldMessengerKey,
+        theme: NmTheme.light(),
+        darkTheme: NmTheme.dark(),
+        themeMode: themeMode,
+        home: _Bootstrap(
+          navigatorKey: navigatorKey,
+          scaffoldMessengerKey: scaffoldMessengerKey,
+        ),
       ),
     );
   }
@@ -93,6 +99,7 @@ class _BootstrapState extends State<_Bootstrap> {
   }
 
   Future<void> _check() async {
+    await AppPreferences.warmUp();
     await ServerConfigStore.warmUp();
     _client.setBaseUrl(ServerConfigStore.currentBaseUrl);
     final logged = await AuthStore.instance.hasLoginUser();
@@ -141,7 +148,13 @@ class WorkspaceShell extends StatefulWidget {
 }
 
 class _WorkspaceShellState extends State<WorkspaceShell> {
-  int _index = 0;
+  late int _index = _initialTabIndex();
+
+  static int _initialTabIndex() {
+    final target = AppPreferences.defaultTab;
+    final found = _tabs.indexWhere((t) => t.key == target);
+    return found >= 0 ? found : 0;
+  }
 
   /// M4 设计系统：六页底栏统一采用单一品牌主色（NeverMiss 钴蓝），
   /// 通过线框/实心图标与轻底胶囊区分激活态，退役旧版六色彩虹底栏。
@@ -314,7 +327,8 @@ class _TabItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.nmColors;
-    final color = active ? spec.color : c.inkMuted;
+    final activeColor = c.brand;
+    final color = active ? activeColor : c.inkMuted;
     return Expanded(
       child: InkWell(
         onTap: onTap,
@@ -326,7 +340,7 @@ class _TabItem extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
           decoration: BoxDecoration(
-            color: active ? spec.color.withValues(alpha: 0.08) : Colors.transparent,
+            color: active ? activeColor.withValues(alpha: 0.12) : Colors.transparent,
             borderRadius: BorderRadius.circular(NmTokens.radiusMd),
           ),
           child: Column(

@@ -6,6 +6,19 @@ import 'package:flutter/material.dart';
 import 'nm_theme.dart';
 import 'nm_tokens.dart';
 
+/// 安全显示 SnackBar：先确认当前树下存在 [Scaffold] 再派发，
+/// 避免在无 Scaffold 页面（如登录页或独立组件测试）中触发 `_scaffolds.isNotEmpty` 断言。
+void showNmSnackBar(
+  BuildContext context,
+  String message, {
+  Duration duration = const Duration(seconds: 3),
+}) {
+  if (Scaffold.maybeOf(context) == null) return;
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+    SnackBar(content: Text(message), duration: duration),
+  );
+}
+
 /// 语义徽章色调。
 enum NmBadgeTone { neutral, brand, danger, warning, success }
 
@@ -222,10 +235,10 @@ class NmInfoCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(NmSpace.md),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [NmTokens.blue50, NmTokens.bgCard],
+          colors: [c.brandSoft, c.surfaceCard],
         ),
         border: Border.all(color: c.borderHairline),
         borderRadius: BorderRadius.circular(NmTokens.radiusLg),

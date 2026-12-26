@@ -263,12 +263,6 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: NmSpace.sm),
-                  const NmNotice(
-                    child: Text(
-                      '开源自托管模式默认启用密码校验。无法登录时，请联系管理员确认账号已开通并设置密码。',
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -279,7 +273,7 @@ class _LoginPageState extends State<LoginPage> {
             ),
             const SizedBox(height: NmSpace.md),
             Text(
-              '自托管工作区 · 联系管理员开通账号',
+              '自托管工作区 · 如无法登录请联系管理员',
               style: NmTextStyles.caption.copyWith(color: c.inkPlaceholder),
             ),
           ],

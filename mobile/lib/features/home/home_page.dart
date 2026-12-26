@@ -4,15 +4,18 @@ import 'package:flutter/material.dart';
 
 import '../../api/document_api.dart';
 import '../../api/home_api.dart';
+import '../../core/auth_store.dart';
 import '../../core/download_service.dart';
 import '../../core/nm_client.dart';
 import '../../core/page_cache.dart';
+import '../../core/preferences_store.dart';
 import '../../models/nm_models.dart';
 import '../../ui/nm_motion.dart';
 import '../../ui/nm_state.dart';
 import '../../ui/nm_swipe_action.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
+import '../insights/insight_detail_sheet.dart';
 import 'home_file_detail_sheet.dart';
 import 'timeline_sheet.dart';
 
@@ -49,7 +52,9 @@ class _HomePageState extends State<HomePage> {
   DailySummary? _summary;
   List<ExtractedItem> _tasks = const [];
   List<FileInfo> _files = const [];
-  bool _summaryExpanded = false;
+  late bool _summaryExpanded;
+  bool _summaryToggledByUser = false;
+  bool _generatingSummary = false;
 
   /// 各区块独立的加载/失败态。H5 每个区块各自管辖，**互不牵连**——
   /// 日程失败不影响摘要，文件失败不影响任务。
@@ -81,9 +86,22 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    final peeked = PreferencesStore.peek(AuthStore.instance.accountIdSync);
+    _summaryExpanded = peeked?['expandDailySummaryByDefault'] ?? false;
     // 先用缓存渲染四个区块，再并发刷新——避免切回首页时逐块闪空。
     _restoreFromCache();
+    _loadPreference();
     _loadAll();
+  }
+
+  Future<void> _loadPreference() async {
+    final accountId = await AuthStore.instance.accountId();
+    final prefs = await PreferencesStore.read(accountId);
+    if (!mounted || _summaryToggledByUser) return;
+    final next = prefs['expandDailySummaryByDefault'] ?? false;
+    if (next != _summaryExpanded) {
+      setState(() => _summaryExpanded = next);
+    }
   }
 
   /// 从缓存恢复四个区块。
@@ -156,13 +174,35 @@ class _HomePageState extends State<HomePage> {
       unawaited(PageCache.write(CacheKeys.homeSummary, summary.toJson()));
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _summary = null;
-        // H5 文案：'今日 AI 摘要暂时无法加载。'
-        _summaryError = '今日 AI 摘要暂时无法加载。';
-      });
+      // 有缓存数据时保留已有摘要，仅轻提示而不把画面清空成失败态。
+      if (_summary != null) {
+        showNmSnackBar(context, '今日摘要刷新失败，已保留上次内容');
+      } else {
+        setState(() => _summaryError = '今日 AI 摘要暂时无法加载。');
+      }
     } finally {
       if (mounted) setState(() => _summaryLoading = false);
+    }
+  }
+
+  Future<void> _generateDailySummary() async {
+    if (_generatingSummary) return;
+    setState(() {
+      _generatingSummary = true;
+      _summaryError = '';
+    });
+    try {
+      final raw = await _api.generateDailySummary();
+      if (!mounted) return;
+      final generated = DailySummary.fromJson(raw);
+      setState(() => _summary = generated);
+      unawaited(PageCache.write(CacheKeys.homeSummary, generated.toJson()));
+      showNmSnackBar(context, '已触发今日摘要生成');
+    } catch (_) {
+      if (!mounted) return;
+      showNmSnackBar(context, '生成今日摘要失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _generatingSummary = false);
     }
   }
 
@@ -183,10 +223,9 @@ class _HomePageState extends State<HomePage> {
       ));
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _tasks = const [];
-        _tasksError = '今日关键任务暂时无法加载。';
-      });
+      if (_tasks.isEmpty) {
+        setState(() => _tasksError = '今日关键任务暂时无法加载。');
+      }
     } finally {
       if (mounted) setState(() => _tasksLoading = false);
     }
@@ -208,17 +247,22 @@ class _HomePageState extends State<HomePage> {
       ));
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _files = const [];
-        _filesError = '今日文件暂时无法加载。';
-      });
+      if (_files.isEmpty) {
+        setState(() => _filesError = '今日文件暂时无法加载。');
+      }
     } finally {
       if (mounted) setState(() => _filesLoading = false);
     }
   }
 
+  bool get _isViewingCurrentMonth {
+    final now = DateTime.now();
+    return _month.year == now.year && _month.month == now.month;
+  }
+
   /// H5 `loadScheduleData`：按 `YYYY-MM` 查询整月。
   Future<void> _loadSchedule() async {
+    final isCurrent = _isViewingCurrentMonth;
     setState(() {
       _scheduleLoading = _schedule.isEmpty;
       _scheduleError = '';
@@ -231,16 +275,18 @@ class _HomePageState extends State<HomePage> {
       final schedule =
           raw.whereType<Map<String, dynamic>>().map(ExtractedItem.fromJson).toList();
       setState(() => _schedule = schedule);
-      unawaited(PageCache.write(
-        CacheKeys.homeSchedule,
-        [for (final d in schedule) d.toJson()],
-      ));
+      // 仅在查看当月时回写缓存，防止切到其他月份后污染首屏当月日程缓存。
+      if (isCurrent) {
+        unawaited(PageCache.write(
+          CacheKeys.homeSchedule,
+          [for (final d in schedule) d.toJson()],
+        ));
+      }
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _schedule = const [];
-        _scheduleError = '加载日程失败';
-      });
+      if (_schedule.isEmpty) {
+        setState(() => _scheduleError = '加载日程失败');
+      }
     } finally {
       if (mounted) setState(() => _scheduleLoading = false);
     }
@@ -313,10 +359,18 @@ class _HomePageState extends State<HomePage> {
         s.summaryText.isNotEmpty;
   }
 
+  /// 是否显示手动生成今日总结入口。
+  bool get _canGenerateSummary {
+    if (_summaryLoading || _summaryError.isNotEmpty) return false;
+    final s = _summary;
+    return s == null || !s.today || s.status != 2 || s.summaryText.isEmpty;
+  }
+
   void _prevMonth() {
     setState(() {
       _month = DateTime(_month.year, _month.month - 1);
       _selectedDay = null;
+      _schedule = const [];
     });
     _loadSchedule();
   }
@@ -325,6 +379,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _month = DateTime(_month.year, _month.month + 1);
       _selectedDay = null;
+      _schedule = const [];
     });
     _loadSchedule();
   }
@@ -338,27 +393,34 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _completeTask(ExtractedItem task) async {
+  Future<void> _openTaskDetail(ExtractedItem task) async {
+    await InsightDetailSheet.show(
+      context,
+      client: widget.client,
+      insight: task,
+      onArchive: () => _completeTask(task),
+    );
+  }
+
+  Future<bool> _completeTask(ExtractedItem task) async {
     final id = task.id;
-    if (id == null || _completing.contains('$id')) return;
+    if (id == null || _completing.contains('$id')) return false;
     setState(() => _completing.add('$id'));
     try {
       await _insightApi.archiveTask(id);
-      if (!mounted) return;
+      if (!mounted) return false;
       final remaining = _tasks.where((t) => t.id != id).toList();
       setState(() => _tasks = remaining);
       unawaited(PageCache.write(
         CacheKeys.homeTasks,
         [for (final t in remaining) t.toJson()],
       ));
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('任务已标记处理')),
-      );
+      showNmSnackBar(context, '任务已标记处理');
+      return true;
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('标记处理失败，请重试')),
-      );
+      if (!mounted) return false;
+      showNmSnackBar(context, '标记处理失败，请重试');
+      return false;
     } finally {
       if (mounted) setState(() => _completing.remove('$id'));
     }

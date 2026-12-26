@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'nm_theme.dart';
 import 'nm_tokens.dart';
 
 /// 区块状态视图。对应 H5 各页的 loading / empty / error 三态。
@@ -71,22 +72,23 @@ class NmStateView extends StatelessWidget {
     // 表现为"图标和文字偏左，只有长文本才显得居中"。
     // `crossAxisAlignment: stretch` 让列撑满可用宽度，内部各元素再用
     // textAlign.center / Center 对齐，才能在各种父级下都真正居中。
+    final c = context.nmColors;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (icon != null) ...[
-            Center(child: Icon(icon, size: 32, color: NmTokens.textPlaceholder)),
+            Center(child: Icon(icon, size: 32, color: c.inkPlaceholder)),
             const SizedBox(height: 12),
           ],
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: NmTokens.textPrimary,
+              color: c.inkPrimary,
             ),
           ),
           if (description != null) ...[
@@ -94,7 +96,7 @@ class NmStateView extends StatelessWidget {
             Text(
               description!,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, height: 1.6, color: NmTokens.textMuted),
+              style: TextStyle(fontSize: 12, height: 1.6, color: c.inkMuted),
             ),
           ],
           if (onRetry != null) ...[
@@ -137,7 +139,8 @@ class NmHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = foreground ?? NmTokens.textPrimary;
+    final c = context.nmColors;
+    final fg = foreground ?? c.inkPrimary;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: NmTokens.motionEnter,
@@ -153,9 +156,9 @@ class NmHeroCard extends StatelessWidget {
         margin: const EdgeInsets.symmetric(vertical: 16),
         padding: const EdgeInsets.all(NmTokens.pagePaddingX),
         decoration: BoxDecoration(
-          color: background ?? NmTokens.bgCard,
+          color: background ?? c.surfaceCard,
           borderRadius: BorderRadius.circular(flat ? NmTokens.radiusMd : NmTokens.radiusXl),
-          border: Border.all(color: borderColor ?? NmTokens.borderSoft),
+          border: Border.all(color: borderColor ?? c.borderHairline),
           boxShadow: flat ? const [] : NmTokens.shadowCard,
         ),
         child: Column(
@@ -197,7 +200,7 @@ class NmMetricRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = foreground ?? NmTokens.textPrimary;
+    final fg = foreground ?? context.nmColors.inkPrimary;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -250,7 +253,7 @@ class NmListRow extends StatelessWidget {
           InkWell(onTap: onTap, child: content)
         else
           content,
-        if (showDivider) const Divider(height: 1, color: NmTokens.divider),
+        if (showDivider) Divider(height: 1, color: context.nmColors.divider),
       ],
     );
   }
@@ -273,7 +276,8 @@ class NmChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? NmTokens.textMuted;
+    final colors = context.nmColors;
+    final c = color ?? colors.inkMuted;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(NmTokens.radiusPill),
@@ -282,16 +286,16 @@ class NmChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? c : NmTokens.bgCard,
+          color: selected ? c : colors.surfaceCard,
           borderRadius: BorderRadius.circular(NmTokens.radiusPill),
-          border: Border.all(color: selected ? c : NmTokens.borderSoft),
+          border: Border.all(color: selected ? c : colors.borderHairline),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? NmTokens.textInverse : NmTokens.textSecondary,
+            color: selected ? colors.inkInverse : colors.inkSecondary,
           ),
         ),
       ),

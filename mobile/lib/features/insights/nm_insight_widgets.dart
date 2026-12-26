@@ -36,6 +36,7 @@ class NmSegmentedFilter extends StatelessWidget {
           for (final key in keys)
             Expanded(
               child: _segment(
+                context,
                 label: options[key]!,
                 selected: key == active,
                 onTap: () => onChanged(key),
@@ -46,11 +47,13 @@ class NmSegmentedFilter extends StatelessWidget {
     );
   }
 
-  Widget _segment({
+  Widget _segment(
+    BuildContext context, {
     required String label,
     required bool selected,
     required VoidCallback onTap,
   }) {
+    final c = context.nmColors;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -71,7 +74,7 @@ class NmSegmentedFilter extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? NmTokens.textInverse : NmTokens.textSecondary,
+            color: selected ? c.inkInverse : c.inkSecondary,
           ),
         ),
       ),

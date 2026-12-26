@@ -2,7 +2,8 @@ part of 'chat_turn_view.dart';
 
 extension _ChatTurnBlocks on ChatTurnView {
   /// H5 `.reasoning`：左侧竖线 + 折叠开关 + 展开正文。
-  Widget _reasoning(ThinkingMessage thinking) {
+  Widget _reasoning(BuildContext context, ThinkingMessage thinking) {
+    final c = context.nmColors;
     final streaming = thinking.status == ChatStatus.streaming;
     final seconds = (thinking.durationMs / 1000).round();
     final showSeconds = thinking.durationMs > 0;
@@ -10,8 +11,8 @@ extension _ChatTurnBlocks on ChatTurnView {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.only(left: 12),
-      decoration: const BoxDecoration(
-        border: Border(left: BorderSide(color: NmTokens.borderLight, width: 2)),
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: c.borderStrong, width: 2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -22,37 +23,38 @@ extension _ChatTurnBlocks on ChatTurnView {
               constraints: const BoxConstraints(minHeight: 44),
               child: Row(
                 children: [
-                  // 流式中显示脉冲圆点；结束后为静止圆点。
                   if (streaming)
                     const _PulseDot()
                   else
                     Container(
                       width: 6,
                       height: 6,
-                      decoration: const BoxDecoration(
-                        color: NmTokens.primary,
+                      decoration: BoxDecoration(
+                        color: c.brand,
                         shape: BoxShape.circle,
                       ),
                     ),
                   const SizedBox(width: 8),
                   Text(
                     streaming ? '正在思考' : '思考过程',
-                    style: const TextStyle(fontSize: 12, color: NmTokens.textSecondary),
+                    style: TextStyle(fontSize: 12, color: c.inkSecondary),
                   ),
                   if (showSeconds) ...[
                     const SizedBox(width: 8),
                     Text(
                       '${seconds < 1 ? 1 : seconds} 秒',
-                      style: const TextStyle(fontSize: 12, color: NmTokens.textMuted),
+                      style: TextStyle(fontSize: 12, color: c.inkMuted),
                     ),
                   ],
                   const Spacer(),
-                  // H5 `.reasoning-arrow.is-open`：展开时旋转 90°。
                   AnimatedRotation(
                     turns: thinking.collapsed ? 0 : 0.25,
                     duration: NmTokens.motionFast,
-                    child: const Icon(Icons.chevron_right,
-                        size: 14, color: NmTokens.textMuted),
+                    child: Icon(
+                      Icons.chevron_right,
+                      size: 14,
+                      color: c.inkMuted,
+                    ),
                   ),
                 ],
               ),
@@ -61,10 +63,6 @@ extension _ChatTurnBlocks on ChatTurnView {
           if (!thinking.collapsed && thinking.thinkingText.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 4),
-              // **思考链限高 + 内部滚动**：大规模思考时会输出很长一段，
-              // 不限制会把整条回答挤到屏幕外（H5 在这里没有限制，属于改进）。
-              // 用 maxHeight 约束 + 自身滚动条，既能看到思考过程，
-              // 又不会淹没正文。
               child: _ReasoningText(text: thinking.thinkingText),
             ),
         ],
@@ -73,7 +71,8 @@ extension _ChatTurnBlocks on ChatTurnView {
   }
 
   /// H5 `.tool-list`：每行图标随状态变化 + 标签 + 摘要。
-  Widget _tools(List<ToolCallMessage> tools) {
+  Widget _tools(BuildContext context, List<ToolCallMessage> tools) {
+    final c = context.nmColors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -92,8 +91,8 @@ extension _ChatTurnBlocks on ChatTurnView {
                     },
                     size: 14,
                     color: tool.toolStatus == ToolStatus.failed
-                        ? NmTokens.red600
-                        : NmTokens.primary,
+                        ? c.danger
+                        : c.brand,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -103,25 +102,25 @@ extension _ChatTurnBlocks on ChatTurnView {
                       children: [
                         Text(
                           tool.label,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             height: 1.6,
-                            color: NmTokens.textSecondary,
+                            color: c.inkSecondary,
                           ),
                         ),
                         if (tool.summary.isNotEmpty)
                           Text(
                             tool.summary,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               height: 1.6,
-                              color: NmTokens.textMuted,
+                              color: c.inkMuted,
                             ),
                           )
                         else if (tool.toolStatus == ToolStatus.running)
-                          const Text(
+                          Text(
                             '处理中…',
-                            style: TextStyle(fontSize: 12, color: NmTokens.textMuted),
+                            style: TextStyle(fontSize: 12, color: c.inkMuted),
                           ),
                       ],
                     ),
@@ -134,26 +133,28 @@ extension _ChatTurnBlocks on ChatTurnView {
     );
   }
 
-  /// H5 `.answer-sources`：来源列表，**超过 3 条默认只显示前 3 条**。
-  Widget _sources(AssistantTextMessage text) {
+  /// H5 `.answer-sources`：来源列表，超过 3 条默认只显示前 3 条。
+  Widget _sources(BuildContext context, AssistantTextMessage text) {
+    final c = context.nmColors;
     final citations = text.citations;
     final expanded = sourcesExpanded;
     const threshold = 3;
-    final visible =
-        citations.length <= threshold || expanded ? citations : citations.take(3).toList();
+    final visible = citations.length <= threshold || expanded
+        ? citations
+        : citations.take(3).toList();
 
     return Container(
       margin: const EdgeInsets.only(top: 16),
       padding: const EdgeInsets.only(top: 12),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: NmTokens.borderSoft)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.divider)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             '相关来源 · ${citations.length}',
-            style: const TextStyle(fontSize: 11, color: NmTokens.textMuted),
+            style: TextStyle(fontSize: 11, color: c.inkMuted),
           ),
           const SizedBox(height: 4),
           for (final citation in visible)
@@ -163,26 +164,22 @@ extension _ChatTurnBlocks on ChatTurnView {
                 constraints: const BoxConstraints(minHeight: 44),
                 child: Row(
                   children: [
-                    // 图标按来源**真实类型**区分。此前一律用文件图标，
-                    // 洞察条目也被画成文件，用户无法分辨来源性质。
                     Icon(
                       _citationIcon(citation),
                       size: 16,
-                      color: NmTokens.textMuted,
+                      color: c.inkMuted,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '${citation['title'] ?? citation['fileName'] ?? '来源'}',
+                        '${citation['title'] ?? citation['fileName'] ?? '未命名来源'}',
                         maxLines: 2,
-                        style: const TextStyle(fontSize: 12, color: NmTokens.textSecondary),
+                        style: TextStyle(fontSize: 12, color: c.inkSecondary),
                       ),
                     ),
-                    // 类型徽标：让「任务 / 洞察 / 文件」在来源列表里可读，
-                    // 而不是只能靠标题猜。
-                    _citationBadge(citation),
+                    _citationBadge(context, citation),
                     const SizedBox(width: 4),
-                    const Icon(Icons.chevron_right, size: 14, color: NmTokens.textMuted),
+                    Icon(Icons.chevron_right, size: 14, color: c.inkMuted),
                   ],
                 ),
               ),
@@ -196,14 +193,17 @@ extension _ChatTurnBlocks on ChatTurnView {
                   children: [
                     Text(
                       expanded ? '收起来源' : '展开全部 ${citations.length} 条来源',
-                      style: const TextStyle(fontSize: 12, color: NmTokens.textMuted),
+                      style: TextStyle(fontSize: 12, color: c.inkMuted),
                     ),
                     const SizedBox(width: 8),
                     AnimatedRotation(
                       turns: expanded ? 0.25 : 0,
                       duration: NmTokens.motionFast,
-                      child: const Icon(Icons.chevron_right,
-                          size: 14, color: NmTokens.textMuted),
+                      child: Icon(
+                        Icons.chevron_right,
+                        size: 14,
+                        color: c.inkMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -214,24 +214,23 @@ extension _ChatTurnBlocks on ChatTurnView {
     );
   }
 
-  /// 来源类型 → 图标。取值来自 Python 侧 `_collect_citations`
-  /// （`task` / `file` / `insight`），与洞察页 `_taskTypeIcon` 语义保持一致：
-  /// 任务→文件、洞察→趋势、文件→回形针。
+  /// 来源类型 → 图标：任务→待办勾选、洞察→趋势、文件→回形针、消息→会话气泡。
   static IconData _citationIcon(Map<String, dynamic> citation) {
     switch (_citationType(citation)) {
       case 'task':
-        return Icons.insert_drive_file_outlined;
+        return Icons.task_alt_rounded;
       case 'insight':
         return Icons.trending_up;
       case 'file':
         return Icons.attach_file;
+      case 'message':
+        return Icons.forum_outlined;
       default:
-        return Icons.description_outlined;
+        return Icons.article_outlined;
     }
   }
 
-  /// 来源类型 → 中文徽标。未知类型返回 null（不显示徽标），
-  /// 避免为无法识别的来源编造一个类别。
+  /// 来源类型 → 中文徽标。未知类型返回 null，避免编造类别。
   static String? _citationLabel(Map<String, dynamic> citation) {
     switch (_citationType(citation)) {
       case 'task':
@@ -240,6 +239,8 @@ extension _ChatTurnBlocks on ChatTurnView {
         return '洞察';
       case 'file':
         return '文件';
+      case 'message':
+        return '消息';
       default:
         return null;
     }
@@ -248,18 +249,19 @@ extension _ChatTurnBlocks on ChatTurnView {
   static String _citationType(Map<String, dynamic> citation) =>
       '${citation['type'] ?? ''}'.toLowerCase();
 
-  Widget _citationBadge(Map<String, dynamic> citation) {
+  Widget _citationBadge(BuildContext context, Map<String, dynamic> citation) {
     final label = _citationLabel(citation);
     if (label == null) return const SizedBox.shrink();
+    final c = context.nmColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: NmTokens.surfaceMuted,
+        color: c.surfaceSubtle,
         borderRadius: BorderRadius.circular(NmTokens.radiusXs),
       ),
       child: Text(
         label,
-        style: const TextStyle(fontSize: 10, color: NmTokens.textMuted),
+        style: TextStyle(fontSize: 10, color: c.inkMuted),
       ),
     );
   }
@@ -271,12 +273,13 @@ class _PulseDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     return _Pulse(
       child: Container(
         width: 6,
         height: 6,
-        decoration: const BoxDecoration(
-          color: NmTokens.primary,
+        decoration: BoxDecoration(
+          color: c.brand,
           shape: BoxShape.circle,
         ),
       ),
@@ -313,7 +316,6 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    // H5 `nmPulseBreathe`：opacity 0.6 ↔ 1。
     return FadeTransition(
       opacity: Tween<double>(begin: 0.6, end: 1).animate(
         CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
@@ -332,13 +334,9 @@ const List<String> kChatStarterPrompts = [
 /// 洞察类型图标复用（供来源行显示类型图标）。
 IconData sourceTypeIcon(String type) => InsightTypeMeta.of(type).label == '文件'
     ? Icons.description_outlined
-    : Icons.insert_drive_file_outlined;
+    : Icons.task_alt_rounded;
 
 /// 限高可滚动的思考链文本。
-///
-/// 独立成 StatefulWidget 是因为 `Scrollbar(thumbVisibility: true)`
-/// **必须配一个 ScrollController**，否则运行时断言失败——这不是可选项，
-/// 早先的写法会在真机上直接报错。
 class _ReasoningText extends StatefulWidget {
   const _ReasoningText({required this.text});
 
@@ -359,21 +357,21 @@ class _ReasoningTextState extends State<_ReasoningText> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: _reasoningMaxHeight),
       child: Scrollbar(
         controller: _controller,
-        // 常显滚动条，让"这里还能往下看"可见（否则用户不知道被截断）。
         thumbVisibility: true,
         child: SingleChildScrollView(
           controller: _controller,
           padding: const EdgeInsets.only(right: 8),
           child: SelectableText(
             widget.text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               height: 1.8,
-              color: NmTokens.textMuted,
+              color: c.inkMuted,
             ),
           ),
         ),

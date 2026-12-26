@@ -62,10 +62,10 @@ extension _GroupsHealthSections on _GroupsPageState {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  'SOURCE HEALTH',
+                                  '来源健康',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: NmTextStyles.micro.copyWith(
+                                  style: NmTextStyles.label.copyWith(
                                     color: c.brand,
                                   ),
                                 ),

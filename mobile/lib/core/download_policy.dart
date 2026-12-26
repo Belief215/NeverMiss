@@ -19,8 +19,22 @@ class DownloadPolicy {
   static const String sourceGroup = 'GROUP';
   static const String sourceGenerated = 'GENERATED';
 
+  static bool _isNonFileType(String? type) {
+    final normalized = (type ?? '').trim().toLowerCase();
+    return normalized.isNotEmpty && normalized != 'file';
+  }
+
   /// 是否具备下载能力。UI 据此决定是否显示下载入口。
-  static bool canDownload({required String? source, required String id, String? downloadUrl}) {
+  ///
+  /// 非文件引用（如 `task` / `insight` / `message`）即使携带了 `source` 或 `id`
+  /// 也**绝不可**被判定为可下载文件，防止跨表 ID 碰撞与误导性下载提示。
+  static bool canDownload({
+    String? type,
+    required String? source,
+    required String id,
+    String? downloadUrl,
+  }) {
+    if (_isNonFileType(type)) return false;
     if ((downloadUrl ?? '').isNotEmpty) return true;
     if (id.isEmpty) return false;
     if (source == sourceGroup) return true;
@@ -34,10 +48,12 @@ class DownloadPolicy {
   /// 返回 null 表示**不可下载**，调用方应提示用户而不是发起请求。
   /// 需要后端换取地址时返回对应的 target，由调用方带上鉴权头去取。
   static DownloadTarget? resolve({
+    String? type,
     required String? source,
     required String id,
     String? downloadUrl,
   }) {
+    if (_isNonFileType(type)) return null;
     if ((downloadUrl ?? '').isNotEmpty) {
       return DownloadTarget.direct(downloadUrl!);
     }

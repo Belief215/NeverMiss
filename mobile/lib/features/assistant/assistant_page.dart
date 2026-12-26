@@ -238,29 +238,25 @@ class _AssistantPageState extends State<AssistantPage> {
     if (mounted) await _loadSessions();
   }
 
-  /// 会话列表抽屉。对应 H5 `ConversationsSheet.vue`。
-  ///
-  /// **内容必须是自持状态的组件**：`showModalBottomSheet` 的内容不会随调用方
-  /// 的 `setState` 重建（聊天抽屉踩过同一个坑）。若这里只用一个 `Builder`，
-  /// 在抽屉内删除会话后，外层 `_sessions` 虽然变了，**抽屉里却仍显示旧列表**
-  /// ——表现为"删除不实时更新"。
-  Future<void> _showConversationsSheet(BuildContext sheetContext) async {
-    await NmBottomSheet.show<void>(
-      context,
+  /// 会话列表抽屉：返回用户选中的会话，由当前聊天抽屉原地切换，避免路由栈无限叠加。
+  Future<ConversationItem?> _showConversationsSheet(
+    BuildContext sheetContext,
+  ) async {
+    final selected = await NmBottomSheet.show<ConversationItem>(
+      sheetContext,
       heightFactor: 0.85,
-      child: _ConversationsSheetBody(
-        // 传入当前快照；抽屉内部的删除/重命名会回调并自行刷新显示。
-        sessions: _sessions,
-        onOpen: (item) {
-          Navigator.of(context).pop();
-          _openChat(conversationId: item.id, title: item.title);
-        },
-        onDelete: _deleteConversation,
-        onRename: _renameConversation,
+      child: Builder(
+        builder: (modalCtx) => _ConversationsSheetBody(
+          sessions: _sessions,
+          onOpen: (item) => Navigator.of(modalCtx).pop(item),
+          onDelete: _deleteConversation,
+          onRename: _renameConversation,
+        ),
       ),
     );
     // 关闭后同步一次，使列表页与抽屉内保持一致。
     if (mounted) await _loadSessions();
+    return selected;
   }
 
   @override

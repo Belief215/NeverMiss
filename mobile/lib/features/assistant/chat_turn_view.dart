@@ -68,6 +68,7 @@ class ChatTurnView extends StatelessWidget {
   Widget _userBubble(BuildContext context) {
     final message = turn.user;
     if (message == null) return const SizedBox.shrink();
+    final c = context.nmColors;
 
     return Align(
       alignment: Alignment.centerRight,
@@ -78,8 +79,8 @@ class ChatTurnView extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: NmTokens.bgSoft,
-            border: Border.all(color: NmTokens.borderSoft),
+            color: c.surfaceSubtle,
+            border: Border.all(color: c.borderHairline),
             borderRadius: BorderRadius.circular(NmTokens.radiusLg),
           ),
           child: Column(
@@ -88,14 +89,14 @@ class ChatTurnView extends StatelessWidget {
               if (message.content.isNotEmpty)
                 SelectableText(
                   message.content,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     height: 1.7,
-                    color: NmTokens.textPrimary,
+                    color: c.inkPrimary,
                   ),
                 ),
               // 附带的参考文件
-              for (final file in message.references) _sentFile(file),
+              for (final file in message.references) _sentFile(context, file),
             ],
           ),
         ),
@@ -104,15 +105,16 @@ class ChatTurnView extends StatelessWidget {
   }
 
   /// H5 `.sent-file`：文件图标 + 名称 + 来源/大小，上方细分隔线。
-  Widget _sentFile(Map<String, dynamic> file) {
+  Widget _sentFile(BuildContext context, Map<String, dynamic> file) {
+    final c = context.nmColors;
     final name = '${file['name'] ?? file['fileName'] ?? '文件'}';
     final isGenerated = file['source'] == 'GENERATED';
     final size = '${file['size'] ?? ''}';
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.only(top: 12),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: NmTokens.borderLight)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.divider)),
       ),
       child: Row(
         children: [
@@ -121,14 +123,14 @@ class ChatTurnView extends StatelessWidget {
             height: 40,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: NmTokens.bgCard,
-              border: Border.all(color: NmTokens.borderSoft),
+              color: c.surfaceCard,
+              border: Border.all(color: c.borderHairline),
               borderRadius: BorderRadius.circular(NmTokens.radiusSm),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.description_outlined,
               size: 18,
-              color: NmTokens.primary,
+              color: c.brand,
             ),
           ),
           const SizedBox(width: 8),
@@ -139,20 +141,20 @@ class ChatTurnView extends StatelessWidget {
                 Text(
                   name,
                   maxLines: 2,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     height: 1.5,
-                    color: NmTokens.textPrimary,
+                    color: c.inkPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  isGenerated ? '助理生成' : '在线文件',
-                  style: const TextStyle(fontSize: 11, color: NmTokens.textMuted),
+                  size.isNotEmpty
+                      ? '${isGenerated ? '助理生成' : '在线文件'} · $size'
+                      : (isGenerated ? '助理生成' : '在线文件'),
+                  style: TextStyle(fontSize: 11, color: c.inkMuted),
                 ),
-                if (size.isNotEmpty)
-                  Text(size, style: const TextStyle(fontSize: 11, color: NmTokens.textMuted)),
               ],
             ),
           ),
@@ -177,26 +179,27 @@ class ChatTurnView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: NmSpace.sm),
-        if (turn.thinking != null) _reasoning(turn.thinking!),
-        if (turn.tools.isNotEmpty) _tools(turn.tools),
-        if (turn.error != null) _error(turn.error!),
-        if (turn.text != null) _answerText(turn.text!),
+        if (turn.thinking != null) _reasoning(context, turn.thinking!),
+        if (turn.tools.isNotEmpty) _tools(context, turn.tools),
+        if (turn.error != null) _error(context, turn.error!),
+        if (turn.text != null) _answerText(context, turn.text!),
         if (turn.text != null && turn.text!.citations.isNotEmpty)
-          _sources(turn.text!),
+          _sources(context, turn.text!),
         if (turn.text != null && turn.text!.content.isNotEmpty && !turn.text!.streaming)
-          _answerActions(turn),
+          _answerActions(context, turn),
       ],
     );
   }
 
   /// H5 `.answer-error`：红底提示 + 「重试回答」。
-  Widget _error(ErrorMessage error) {
+  Widget _error(BuildContext context, ErrorMessage error) {
+    final c = context.nmColors;
     return Container(
       padding: const EdgeInsets.all(16),
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: NmTokens.red50,
-        border: Border.all(color: NmTokens.red100),
+        color: c.dangerSoft,
+        border: Border.all(color: c.dangerBorder),
         borderRadius: BorderRadius.circular(NmTokens.radiusSm),
       ),
       child: Column(
@@ -204,12 +207,12 @@ class ChatTurnView extends StatelessWidget {
         children: [
           Text(
             error.errorText,
-            style: const TextStyle(fontSize: 13, height: 1.6, color: NmTokens.red700),
+            style: TextStyle(fontSize: 13, height: 1.6, color: c.danger),
           ),
           if (error.retryable)
             TextButton.icon(
               onPressed: () => onRetry?.call(error),
-              icon: const Icon(Icons.refresh, size: 15, color: NmTokens.textSecondary),
+              icon: Icon(Icons.refresh, size: 15, color: c.inkSecondary),
               label: const Text('重试回答', style: TextStyle(fontSize: 13)),
               style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
             ),
@@ -218,18 +221,34 @@ class ChatTurnView extends StatelessWidget {
     );
   }
 
-  Widget _answerText(AssistantTextMessage text) {
+  Widget _answerText(BuildContext context, AssistantTextMessage text) {
     return NmMarkdown(
       content: text.content,
-      onCopyCode: (_) => Clipboard.setData(ClipboardData(text: text.content)),
-      onOpenLink: (_) {
-        // 链接打开由调用方注入（见 NmMarkdown 的说明）；此处不自行跳转。
+      onCopyCode: (_) {
+        // NmMarkdown 已将代码块文本写入剪贴板，此处仅给轻反馈，绝不覆盖为整篇回答。
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('代码已复制'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      },
+      onOpenLink: (href) async {
+        await Clipboard.setData(ClipboardData(text: href));
+        if (!context.mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text('链接已复制：$href'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
       },
     );
   }
 
   /// H5 `.answer-actions`：复制回答，成功后 1.6 秒显示「已复制」。
-  Widget _answerActions(ChatTurn current) {
+  Widget _answerActions(BuildContext context, ChatTurn current) {
+    final c = context.nmColors;
     final copied = copiedKey == current.key;
     return Row(
       children: [
@@ -238,7 +257,7 @@ class ChatTurnView extends StatelessWidget {
           icon: Icon(
             copied ? Icons.check : Icons.copy,
             size: 17,
-            color: NmTokens.textMuted,
+            color: copied ? c.success : c.inkMuted,
           ),
           tooltip: copied ? '已复制' : '复制回答',
           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),

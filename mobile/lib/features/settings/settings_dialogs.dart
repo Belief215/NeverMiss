@@ -1,6 +1,122 @@
 part of 'settings_page.dart';
 
 extension _SettingsDialogs on _SettingsPageState {
+  /// 选择外观主题（跟随系统 / 浅色 / 深色）。
+  Future<void> _pickThemeMode() async {
+    const options = <(ThemeMode, String, IconData)>[
+      (ThemeMode.system, '跟随系统', Icons.brightness_auto_outlined),
+      (ThemeMode.light, '浅色模式', Icons.light_mode_outlined),
+      (ThemeMode.dark, '深色模式', Icons.dark_mode_outlined),
+    ];
+    final current = AppPreferences.themeMode;
+    final picked = await NmBottomSheet.showCompact<ThemeMode>(
+      context,
+      child: Builder(
+        builder: (sheetCtx) {
+          final c = sheetCtx.nmColors;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const NmSheetHeader(title: '外观主题'),
+              for (var i = 0; i < options.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: c.divider),
+                InkWell(
+                  onTap: () => Navigator.of(sheetCtx).pop(options[i].$1),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          options[i].$3,
+                          size: 20,
+                          color: current == options[i].$1 ? c.brand : c.inkMuted,
+                        ),
+                        const SizedBox(width: NmSpace.sm),
+                        Expanded(
+                          child: Text(
+                            options[i].$2,
+                            style: NmTextStyles.bodyStrong.copyWith(
+                              color: current == options[i].$1
+                                  ? c.brand
+                                  : c.inkPrimary,
+                            ),
+                          ),
+                        ),
+                        if (current == options[i].$1)
+                          Icon(Icons.check_rounded, size: 18, color: c.brand),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: NmSpace.xs),
+            ],
+          );
+        },
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await AppPreferences.setThemeMode(picked);
+  }
+
+  /// 选择默认启动页（下次打开工作台默认落点）。
+  Future<void> _pickDefaultTab() async {
+    final current = AppPreferences.defaultTab;
+    final picked = await NmBottomSheet.showCompact<String>(
+      context,
+      child: Builder(
+        builder: (sheetCtx) {
+          final c = sheetCtx.nmColors;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const NmSheetHeader(
+                title: '默认启动页',
+                subtitle: '下次进入工作台时默认打开的页面',
+              ),
+              for (var i = 0; i < AppPreferences.startupTabs.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: c.divider),
+                InkWell(
+                  onTap: () => Navigator.of(sheetCtx)
+                      .pop(AppPreferences.startupTabs[i].key),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            AppPreferences.startupTabs[i].label,
+                            style: NmTextStyles.bodyStrong.copyWith(
+                              color: current == AppPreferences.startupTabs[i].key
+                                  ? c.brand
+                                  : c.inkPrimary,
+                            ),
+                          ),
+                        ),
+                        if (current == AppPreferences.startupTabs[i].key)
+                          Icon(Icons.check_rounded, size: 18, color: c.brand),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: NmSpace.xs),
+            ],
+          );
+        },
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await AppPreferences.setDefaultTab(picked);
+    if (mounted) _update(() {});
+  }
+
   /// 修改服务器地址（复用 [NmServerDialog]；已登录切服前明示将退出账号并回登录页）。
   Future<void> _editServerAddress() async {
     final outcome = await NmServerDialog.show(

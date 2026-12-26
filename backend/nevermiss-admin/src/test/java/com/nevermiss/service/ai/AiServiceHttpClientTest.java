@@ -18,6 +18,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -101,7 +102,10 @@ class AiServiceHttpClientTest {
                 + "{\"type\":\"tool_call\",\"tool\":\"query_tasks\",\"label\":\"查询任务\",\"status\":\"success\",\"summary\":\"找到 3 项\"},"
                 + "{\"type\":\"text\",\"content\":\"今天有 3 项任务\"}"
                 + "],"
-                + "\"citations\":[{\"type\":\"task\",\"id\":\"123\",\"title\":\"完成 PR 评审\"}],"
+                + "\"citations\":["
+                + "{\"type\":\"task\",\"id\":\"123\",\"title\":\"完成 PR 评审\",\"source\":null},"
+                + "{\"type\":\"file\",\"id\":\"456\",\"title\":\"设计稿.pdf\",\"source\":\"GROUP\"}"
+                + "],"
                 + "\"model\":\"deepseek-chat\",\"turns\":2}}";
 
         var response = client.parseAssistantResponse(json);
@@ -111,8 +115,11 @@ class AiServiceHttpClientTest {
         assertEquals(1200, response.getEvents().get(0).getDurationMs());
         assertEquals("query_tasks", response.getEvents().get(1).getTool());
         assertEquals("text", response.getEvents().get(2).getType());
-        assertEquals(1, response.getCitations().size());
+        assertEquals(2, response.getCitations().size());
         assertEquals("task", response.getCitations().get(0).getType());
+        assertNull(response.getCitations().get(0).getSource());
+        assertEquals("file", response.getCitations().get(1).getType());
+        assertEquals("GROUP", response.getCitations().get(1).getSource());
         assertEquals("deepseek-chat", response.getModel());
         assertEquals(2, response.getTurns());
     }

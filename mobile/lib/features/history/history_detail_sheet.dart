@@ -124,7 +124,9 @@ class _HistoryDetailSheetState extends State<HistoryDetailSheet> {
                       height: 26,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: meta.background,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? meta.color.withValues(alpha: 0.18)
+                            : meta.background,
                         borderRadius: BorderRadius.circular(NmTokens.radiusSm),
                       ),
                       child: Icon(

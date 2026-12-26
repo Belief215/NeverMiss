@@ -60,38 +60,43 @@ void main() {
   });
 
   group('核心内容存在', () {
-    testWidgets('页头标题与副标题', (tester) async {
+    testWidgets('页头标题与简洁无废话副标题', (tester) async {
       await pumpSettings(tester);
       expect(find.text('设置'), findsOneWidget);
-      expect(find.text('把 NeverMiss 调整成你的工作节奏'), findsOneWidget);
+      expect(find.text('把 NeverMiss 调整成你的工作节奏'), findsNothing);
     });
 
-    testWidgets('AI 阅读偏好的两个开关及其标题', (tester) async {
+    testWidgets('通用与外观及 AI 阅读偏好的可配置项', (tester) async {
       await pumpSettings(tester);
+      expect(find.text('通用与外观'), findsOneWidget);
+      expect(find.text('外观主题'), findsOneWidget);
+      expect(find.text('默认启动页'), findsOneWidget);
       expect(find.text('AI 阅读偏好'), findsOneWidget);
       expect(find.text('回答时展开思考过程'), findsOneWidget);
       expect(find.text('洞察分析默认展开'), findsOneWidget);
-      expect(find.byType(Switch), findsNWidgets(2));
+      expect(find.text('首页每日总结默认展开'), findsOneWidget);
+      expect(find.byType(Switch), findsNWidgets(3));
     });
 
-    testWidgets('数据边界面板的两个入口', (tester) async {
+    testWidgets('服务器与存储、数据边界入口精简准确，移除冗余群聊跳转', (tester) async {
       await pumpSettings(tester);
+      expect(find.text('服务器与存储'), findsOneWidget);
+      expect(find.text('服务器地址'), findsOneWidget);
+      expect(find.text('文件保存位置'), findsOneWidget);
+      expect(find.text('清理本地缓存'), findsOneWidget);
       expect(find.text('数据边界'), findsOneWidget);
-      expect(find.text('管理数据来源'), findsOneWidget);
       expect(find.text('数据使用说明'), findsOneWidget);
+      expect(find.text('管理数据来源'), findsNothing);
     });
 
-    testWidgets('边界说明与退出入口', (tester) async {
+    testWidgets('账号信息与退出入口收拢于「账号」分组，无顶部大卡片与冗余角色文案', (tester) async {
       await pumpSettings(tester);
-      expect(find.text('你的数据，由你决定'), findsOneWidget);
+      expect(find.text('账号'), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings-account-card')), findsOneWidget);
       expect(find.text('退出当前账号'), findsOneWidget);
-      expect(find.text('云端记录将保留'), findsOneWidget);
-    });
-
-    testWidgets('账号区显示账号 ID 与用途说明', (tester) async {
-      await pumpSettings(tester);
-      expect(find.text('账号 ID'), findsOneWidget);
-      expect(find.text('账号信息仅用于识别你的工作区'), findsOneWidget);
+      expect(find.text('Owner'), findsNothing);
+      expect(find.text('账号信息仅用于识别你的工作区'), findsNothing);
+      expect(find.text('你的数据，由你决定'), findsNothing);
     });
   });
 }

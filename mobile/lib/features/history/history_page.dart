@@ -55,6 +55,8 @@ class _HistoryPageState extends State<HistoryPage> {
   HistoryStats? _stats;
   List<ExtractedItem> _rows = const [];
   int _total = 0;
+  int _page = 1;
+  bool _loadingMore = false;
 
   String _mode = 'find';
   String _type = '';
@@ -78,16 +80,16 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   void initState() {
     super.initState();
-    _keywordController.addListener(_onKeywordChanged);
-    // 先恢复筛选条件与上次结果，再后台刷新。
+    // 先恢复筛选条件与上次结果，再注册关键词监听，避免初始化赋值触发重复请求。
     _restoreFromCache();
+    _keywordController.addListener(_onKeywordChanged);
     _load();
   }
 
   /// 从缓存恢复筛选条件与结果。
   ///
-  /// 筛选条件也要缓存：否则切回本页时用户刚设的筛选会丢失，
-  /// 而结果又是缓存的——两者不一致会让人以为"筛选没生效"。
+  /// 仅当恢复的查询无筛选条件时，才复用全量列表与统计缓存，
+  /// 避免在已恢复筛选态下闪出全量结果。
   void _restoreFromCache() {
     final query = PageCache.read<Map<String, dynamic>>(CacheKeys.historyQuery);
     if (query != null) {
@@ -98,6 +100,8 @@ class _HistoryPageState extends State<HistoryPage> {
       _selectedDay = '${query['day'] ?? ''}';
       _mode = '${query['mode'] ?? 'find'}';
     }
+
+    if (_hasFilter) return;
 
     final rows = PageCache.read<List<dynamic>>(CacheKeys.historyRows);
     final stats = PageCache.read<Map<String, dynamic>>(CacheKeys.historyStats);
@@ -168,13 +172,15 @@ class _HistoryPageState extends State<HistoryPage> {
     final range = _dateRange();
 
     setState(() {
-      // 已有缓存时不显示加载态——那正是切换时"闪一下"的来源。
-      _loading = !_fromCache;
-      _statsLoading = !_fromCache;
+      // 已有缓存且无筛选时不显示加载态——那正是切换时"闪一下"的来源。
+      final keepCache = _fromCache && !_hasFilter && _rows.isNotEmpty;
+      _loading = !keepCache;
+      _statsLoading = !(keepCache && _stats != null);
       _error = '';
+      _page = 1;
+      _loadingMore = false;
       // 筛选切换期间先清空旧统计，避免展示过期数字。
-      // 但**首屏用缓存渲染时不能清**，否则统计会从数字退回 `—`。
-      if (!_fromCache) _stats = null;
+      if (!keepCache) _stats = null;
       _summariesByDate.clear();
       _summaryLoading = false;
       _summaryError = false;
@@ -213,6 +219,7 @@ class _HistoryPageState extends State<HistoryPage> {
         types: _type.isEmpty ? null : _type,
         from: range.from,
         to: range.to,
+        current: 1,
         size: _pageSize,
       );
       if (!mounted || version != _requestVersion) return;
@@ -240,15 +247,61 @@ class _HistoryPageState extends State<HistoryPage> {
       unawaited(_loadSummaries());
     } catch (e) {
       if (!mounted || version != _requestVersion) return;
-      setState(() {
-        _error = '$e';
-        _rows = const [];
-        _total = 0;
-        _stats = null;
-      });
+      if (_fromCache && !_hasFilter && _rows.isNotEmpty) {
+        showNmSnackBar(context, '历史记录刷新失败，已保留上次数据');
+      } else {
+        setState(() {
+          _error = '$e';
+          _rows = const [];
+          _total = 0;
+          _stats = null;
+        });
+      }
     } finally {
       if (mounted && version == _requestVersion) {
         setState(() => _loading = false);
+      }
+    }
+  }
+
+  /// 分页加载更多历史记录。
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_truncated) return;
+    final version = _requestVersion;
+    final nextPage = _page + 1;
+    final keyword = _keywordController.text.trim();
+    final range = _dateRange();
+
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _api.items(
+        keyword: keyword.isEmpty ? null : keyword,
+        types: _type.isEmpty ? null : _type,
+        from: range.from,
+        to: range.to,
+        current: nextPage,
+        size: _pageSize,
+      );
+      if (!mounted || version != _requestVersion) return;
+      final extra =
+          PageDto<ExtractedItem>.fromJson(page, ExtractedItem.fromJson).rows;
+      final existingIds = {for (final r in _rows) r.id};
+      final appended = [
+        for (final r in extra)
+          if (r.id == null || !existingIds.contains(r.id)) r,
+      ];
+      setState(() {
+        _page = nextPage;
+        _rows = [..._rows, ...appended];
+        _total = page['total'] is int ? page['total'] as int : _rows.length;
+      });
+      unawaited(_loadSummaries());
+    } catch (_) {
+      if (!mounted) return;
+      showNmSnackBar(context, '加载更多失败，请重试');
+    } finally {
+      if (mounted && version == _requestVersion) {
+        setState(() => _loadingMore = false);
       }
     }
   }
@@ -318,12 +371,24 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   void _resetFilters() {
+    _keywordController.removeListener(_onKeywordChanged);
+    _keywordDebounce?.cancel();
     _keywordController.text = '';
+    _keywordController.addListener(_onKeywordChanged);
     setState(() {
       _type = '';
       _range = '';
       _selectedDay = '';
     });
+    _load();
+  }
+
+  void _clearKeyword() {
+    _keywordController.removeListener(_onKeywordChanged);
+    _keywordDebounce?.cancel();
+    _keywordController.clear();
+    _keywordController.addListener(_onKeywordChanged);
+    setState(() {});
     _load();
   }
 

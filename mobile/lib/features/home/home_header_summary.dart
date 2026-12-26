@@ -98,10 +98,10 @@ extension _HomeHeaderSummary on _HomePageState {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'TODAY / WORKSPACE',
+                  '今日工作台',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: NmTextStyles.micro.copyWith(color: c.brand),
+                  style: NmTextStyles.label.copyWith(color: c.brand),
                 ),
               ),
               const SizedBox(width: NmSpace.xs),
@@ -270,8 +270,10 @@ extension _HomeHeaderSummary on _HomePageState {
           if (_showToggle) ...[
             Divider(height: 1, color: c.divider),
             InkWell(
-              onTap: () =>
-                  _update(() => _summaryExpanded = !_summaryExpanded),
+              onTap: () => _update(() {
+                _summaryToggledByUser = true;
+                _summaryExpanded = !_summaryExpanded;
+              }),
               child: Container(
                 constraints: const BoxConstraints(
                   minHeight: NmTokens.touchTarget,
@@ -289,6 +291,46 @@ extension _HomeHeaderSummary on _HomePageState {
                     const Spacer(),
                     Icon(
                       _summaryExpanded ? Icons.expand_less : Icons.expand_more,
+                      size: 18,
+                      color: c.brand,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else if (_canGenerateSummary) ...[
+            Divider(height: 1, color: c.divider),
+            InkWell(
+              onTap: _generatingSummary ? null : _generateDailySummary,
+              child: Container(
+                constraints: const BoxConstraints(
+                  minHeight: NmTokens.touchTarget,
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: NmSpace.md),
+                child: Row(
+                  children: [
+                    if (_generatingSummary)
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: c.brand,
+                        ),
+                      )
+                    else
+                      Icon(Icons.auto_awesome, size: 15, color: c.brand),
+                    const SizedBox(width: NmSpace.xs),
+                    Text(
+                      _generatingSummary ? '正在生成今日总结…' : '立即生成今日总结',
+                      style: NmTextStyles.bodyStrong.copyWith(
+                        fontSize: 13,
+                        color: c.brand,
+                      ),
+                    ),
+                    const Spacer(),
+                    Icon(
+                      Icons.chevron_right_rounded,
                       size: 18,
                       color: c.brand,
                     ),

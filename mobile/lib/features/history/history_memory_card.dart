@@ -104,10 +104,10 @@ class HistoryMemoryCard extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'MEMORY INDEX',
+                '记忆索引',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: NmTextStyles.micro.copyWith(color: c.brand),
+                style: NmTextStyles.label.copyWith(color: c.brand),
               ),
             ),
           ],
