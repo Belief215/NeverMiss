@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 方案 A（代码级护栏版）：Android network_security_config 不支持对局域网 / Tailscale CIDR 网段
+         写白名单，因此 OS 层允许明文以便自托管私网开箱可用；所有出站明文限制由 App 层 ServerUrlValidator
+         在保存、API、SSE、健康检查与文件下载全链路强制拦截（公网 http:// 一律拒绝，绝不忽略证书错误）。 -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

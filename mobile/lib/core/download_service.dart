@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'download_preferences_store.dart';
+import 'server_url_validator.dart';
 
 /// 下载结果。
 class DownloadResult {
@@ -47,7 +48,8 @@ class DownloadException implements Exception {
 /// （被删除、无权限、指向文件而非目录），**回退到默认目录**并在结果里如实
 /// 反映最终位置——不静默失败，也不假装写到了用户指定的地方。
 class DownloadService {
-  DownloadService({Dio? dio}) : _dio = dio ?? Dio();
+  DownloadService({Dio? dio})
+      : _dio = dio ?? Dio(BaseOptions(followRedirects: false));
 
   final Dio _dio;
 
@@ -89,8 +91,14 @@ class DownloadService {
     void Function(int received, int? total)? onProgress,
     CancelToken? cancelToken,
   }) async {
-    if (url.trim().isEmpty) {
+    final trimmedUrl = url.trim();
+    if (trimmedUrl.isEmpty) {
       throw const DownloadException('下载地址为空');
+    }
+    try {
+      ServerUrlValidator.validateOutboundUrl(trimmedUrl);
+    } on ServerUrlException catch (e) {
+      throw DownloadException(e.message);
     }
     final safeName = sanitizeFileName(fileName);
     if (safeName.isEmpty) {
@@ -103,13 +111,21 @@ class DownloadService {
 
     try {
       final response = await _dio.download(
-        url,
+        trimmedUrl,
         target.path,
-        options: Options(headers: headers),
+        options: Options(
+          headers: headers,
+          followRedirects: false,
+          validateStatus: (_) => true,
+        ),
         onReceiveProgress: onProgress,
         cancelToken: cancelToken,
       );
       final status = response.statusCode ?? 0;
+      if (status >= 300 && status < 400) {
+        await _cleanup(target);
+        throw DownloadException('下载地址发生重定向（HTTP $status），已拦截');
+      }
       if (status < 200 || status >= 300) {
         await _cleanup(target);
         throw DownloadException('下载失败（HTTP $status）');

@@ -4,11 +4,12 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-	<!-- 与 Android 侧策略一致：默认强制 HTTPS（ATS 默认行为），
-	     只为本地开发地址开例外，绝不使用 NSAllowsArbitraryLoads
-	     （那会让全部流量降级为明文）。生产后端必须是 HTTPS。 -->
+	<!-- 方案 A（代码级护栏版）：仅通过 NSAllowsLocalNetworking 与 localhost/127.0.0.1 放行局域网与本机明文，
+	     绝不使用 NSAllowsArbitraryLoads；公网流量强制 HTTPS，且 App 层 ServerUrlValidator 全出站强校验。 -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 		<key>NSExceptionDomains</key>
 		<dict>
 			<key>localhost</key>
