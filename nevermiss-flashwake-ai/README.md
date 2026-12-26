@@ -54,14 +54,21 @@ curl -s http://127.0.0.1:8000/healthz
 | --- | --- | --- |
 | `DEEPSEEK_API_KEY` | 空（必填） | 模型 API Key；留空时服务采用 fail-closed 策略，调用模型时返回 HTTP 503 |
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | OpenAI 兼容接口基础地址 |
-| `DEEPSEEK_CHAT_MODEL` | `deepseek-v4-flash` | 对话与提炼使用的模型标识 |
+| `DEEPSEEK_CHAT_MODEL` | `deepseek-chat` | 默认对话与提炼模型标识（官方可选 `deepseek-chat` / `deepseek-reasoner`） |
+| `DEEPSEEK_EXTRACTION_MODEL` | 空（回退 `DEEPSEEK_CHAT_MODEL`） | 群聊提炼专用模型覆盖（推荐非思考模型） |
+| `DEEPSEEK_SUMMARY_MODEL` | 空（回退 `DEEPSEEK_CHAT_MODEL`） | 每日简报专用模型覆盖 |
+| `DEEPSEEK_ASSISTANT_MODEL` | 空（回退 `DEEPSEEK_CHAT_MODEL`） | 智能助理专用模型覆盖（需要思考链时可单独配 `deepseek-reasoner`） |
 | `DEEPSEEK_TIMEOUT_SECONDS` | `60` | 单次模型请求超时时间（秒） |
-| `AI_AGENT_MAX_CONCURRENCY` | `4` | 受控执行器最大并发度 |
+| `DEEPSEEK_MAX_RETRIES` | `2` | 非流式上游请求瞬态错误（429/5xx/连接抖动）重试次数 |
+| `AI_AGENT_MAX_CONCURRENCY` | `4` | 群聊提炼与每日简报最大并发度 |
+| `AI_ASSISTANT_MAX_CONCURRENCY` | `8` | 智能助理对话最大并发度 |
+| `AI_ASSISTANT_MAX_DURATION_SECONDS` | `120` | 智能助理单次对话最大总耗时（秒） |
 | `AI_AGENT_MAX_MESSAGES` | `200` | 单批次允许分析的最大消息条数 |
 | `AI_AGENT_MAX_HISTORY_TASKS` | `30` | 单批次注入的历史任务参考上限 |
 | `AI_AGENT_MAX_INPUT_CHARS` | `120000` | 单批次输入总字符上限 |
 | `AI_AGENT_MAX_OUTPUT_ITEMS` | `50` | 单批次最多输出的提炼条目数 |
-| `AI_AGENT_MAX_TURNS` | `1` | 受控提炼循环最大轮次 |
+| `AI_AGENT_MAX_TURNS` | `2` | 受控提炼最大轮次（含至多 1 次校验失败受控自修复） |
+| `AI_ENABLE_DOCS` | `false` | 是否开启 `/docs`、`/redoc` 与 `/openapi.json`（生产默认关闭） |
 | `BACKEND_API_URL` | `http://127.0.0.1:8080` | 助理只读工具回查后端的基础地址 |
 | `SERVICE_INTERNAL_TOKEN` | 空（必填） | Java 后端与 AI 服务双向通信的共享令牌（**必须与后端 `NEVERMISS_SERVICE_TOKEN` / `nevermiss.service.token` 一致**）；用于校验 AI 入站 `/api/**` 请求（fail-closed：留空时所有业务端点返回 401）及携带至后端 `/internal/**` 只读工具接口 |
 | `ASSISTANT_TOOL_TIMEOUT_SECONDS` | `10` | 助理工具调用后端接口的超时时间（秒） |

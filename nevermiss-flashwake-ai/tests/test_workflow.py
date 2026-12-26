@@ -93,6 +93,58 @@ class WorkflowTest(unittest.TestCase):
         with self.assertRaises(AgentProtocolError):
             validate_action_plan([invalid_item], self.request)
 
+        bogus_calendar = self.result()
+        bogus_calendar["due_time"] = "2026-02-30 12:00:00"
+        with self.assertRaises(AgentProtocolError):
+            validate_action_plan([bogus_calendar], self.request)
+
+    def test_normalizer_handles_iso_date_null_like_int_ids_and_dedup(self):
+        numeric_req = AiBatchRequestDTO.model_validate(
+            {
+                "groupId": 12,
+                "messages": [
+                    {"msgId": "10086", "content": "修复告警"},
+                    {"msgId": "10087", "content": "明天前完成"},
+                ],
+                "extractedItems": [{"id": 101, "itemType": "TASK", "title": "旧任务"}],
+            }
+        )
+        raw = self.result()
+        raw["due_time"] = "2026-12-24T20:00"
+        raw["source_msg_ids"] = [10086, "10086", " 10087 "]
+        raw["action"] = "1"
+        raw["target_id"] = "101"
+        raw["priority"] = "p0"
+        raw["item_type"] = "task"
+        items = validate_action_plan([raw], numeric_req)
+        self.assertEqual(items[0].due_time, "2026-12-24 20:00:00")
+        self.assertEqual(items[0].source_msg_ids, ["10086", "10087"])
+        self.assertEqual(items[0].action, 1)
+        self.assertEqual(items[0].target_id, 101)
+        self.assertEqual(items[0].priority, "P0")
+
+        null_due = self.result()
+        null_due["due_time"] = ""
+        null_due["source_msg_ids"] = ["10086"]
+        self.assertIsNone(validate_action_plan([null_due], numeric_req)[0].due_time)
+
+    def test_workflow_repair_turn_recovers_after_protocol_error(self):
+        prompts_seen = []
+        outputs = ["不是 JSON 的开场白", json.dumps([self.result()], ensure_ascii=False)]
+
+        def flaky_infer(system_prompt, user_prompt):
+            prompts_seen.append(user_prompt)
+            return outputs.pop(0)
+
+        workflow = GroupAnalysisWorkflow(
+            flaky_infer,
+            limits=AgentLimits(max_messages=2, max_turns=2),
+        )
+        items = workflow.execute(self.request, "system", "user")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(len(prompts_seen), 2)
+        self.assertIn("<validation_feedback>", prompts_seen[1])
+
     def test_workflow_is_bounded_and_exposes_no_tools(self):
         calls = []
 

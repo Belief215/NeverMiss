@@ -9,47 +9,81 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
 from api.response import Result
+from config import AIProviderConfig
 from providers.deepseek import get_default_provider
-from runtimes.assistant.runtime import AssistantBudgetError, AssistantRuntime
+from runtimes.assistant.runtime import (
+    AssistantBudgetError,
+    AssistantLimits,
+    AssistantRuntime,
+)
 from schemas.assistant import AssistantChatRequestDTO
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+CONFIG = AIProviderConfig.from_env()
+ASSISTANT_SEMAPHORE = threading.BoundedSemaphore(CONFIG.assistant_max_concurrency)
+ASSISTANT_ACQUIRE_TIMEOUT_SECONDS = 5.0
+
 _runtime: AssistantRuntime | None = None
+_runtime_lock = threading.Lock()
 
 
 def get_runtime() -> AssistantRuntime:
     """Lazily build the runtime sharing the default provider instance."""
     global _runtime
     if _runtime is None:
-        provider = get_default_provider()
-        _runtime = AssistantRuntime(provider, model=provider.default_model)
+        with _runtime_lock:
+            if _runtime is None:
+                provider = get_default_provider()
+                limits = AssistantLimits(
+                    max_total_history_chars=CONFIG.assistant_max_history_chars,
+                    max_duration_seconds=CONFIG.assistant_max_duration_seconds,
+                    max_tokens=CONFIG.assistant_max_tokens,
+                )
+                _runtime = AssistantRuntime(
+                    provider,
+                    limits=limits,
+                    model=CONFIG.assistant_model or provider.default_model,
+                )
     return _runtime
 
 
 def set_runtime(runtime: AssistantRuntime | None) -> None:
     """Test hook for injecting a fake runtime."""
     global _runtime
-    _runtime = runtime
+    with _runtime_lock:
+        _runtime = runtime
+
+
+def _execute_buffered_with_limit(request: AssistantChatRequestDTO):
+    if not ASSISTANT_SEMAPHORE.acquire(timeout=ASSISTANT_ACQUIRE_TIMEOUT_SECONDS):
+        raise TimeoutError("assistant concurrency saturated")
+    try:
+        return get_runtime().execute(request)
+    finally:
+        ASSISTANT_SEMAPHORE.release()
 
 
 @router.post("/api/assistant/chat")
 async def assistant_chat(request: AssistantChatRequestDTO):
     try:
-        runtime = get_runtime()
-        result = await asyncio.to_thread(runtime.execute, request)
+        result = await asyncio.to_thread(_execute_buffered_with_limit, request)
+    except TimeoutError:
+        logger.warning("assistant rejected category=concurrency_saturated")
+        return Result.error("AI assistant is busy, please try again shortly")
     except AssistantBudgetError as exc:
         # Log the reason internally, but never leak budget details to the client.
-        logger.warning("assistant rejected category=budget error=%s", type(exc).__name__)
+        logger.warning("assistant rejected category=budget error=%s reason=%s", type(exc).__name__, str(exc)[:200])
         return Result.error("AI assistant could not process this request")
     except Exception as exc:  # noqa: BLE001 - never leak internals
-        logger.warning("assistant failed category=%s", type(exc).__name__)
+        logger.warning("assistant failed category=%s reason=%s", type(exc).__name__, str(exc)[:200])
         return Result.error("AI assistant execution failed")
 
     return Result.success({
@@ -70,8 +104,8 @@ async def assistant_chat_stream(request: AssistantChatRequestDTO):
     """Streaming twin of /api/assistant/chat, consumed by the Java backend.
 
     Emits the same event contract the Java layer forwards to the browser:
-    thinking_delta / text_delta / tool_call / done / error. Exactly one terminal
-    event (done or error) is always produced.
+    thinking_delta / text_delta / tool_call / document_proposal / done / error.
+    Exactly one terminal event (done or error) is always produced.
 
     The generator below is synchronous on purpose: Starlette iterates sync
     generators in a threadpool, so the blocking provider call never stalls the
@@ -79,6 +113,10 @@ async def assistant_chat_stream(request: AssistantChatRequestDTO):
     """
 
     def event_source():
+        if not ASSISTANT_SEMAPHORE.acquire(timeout=ASSISTANT_ACQUIRE_TIMEOUT_SECONDS):
+            logger.warning("assistant stream rejected category=concurrency_saturated")
+            yield _sse("error", {"message": "AI assistant is busy, please try again shortly"})
+            return
         try:
             runtime = get_runtime()
             for chunk in runtime.execute_stream(request):
@@ -94,11 +132,13 @@ async def assistant_chat_stream(request: AssistantChatRequestDTO):
                 yield _sse(chunk.kind, chunk.data)
         except AssistantBudgetError as exc:
             # Log the reason internally, but never leak budget details to the client.
-            logger.warning("assistant stream rejected category=budget error=%s", type(exc).__name__)
+            logger.warning("assistant stream rejected category=budget error=%s reason=%s", type(exc).__name__, str(exc)[:200])
             yield _sse("error", {"message": "AI assistant could not process this request"})
         except Exception as exc:  # noqa: BLE001 - never leak internals
-            logger.warning("assistant stream failed category=%s", type(exc).__name__)
+            logger.warning("assistant stream failed category=%s reason=%s", type(exc).__name__, str(exc)[:200])
             yield _sse("error", {"message": "AI assistant execution failed"})
+        finally:
+            ASSISTANT_SEMAPHORE.release()
 
     return StreamingResponse(
         event_source(),

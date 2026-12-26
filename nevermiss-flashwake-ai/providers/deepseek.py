@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import threading
 from typing import Iterator
 
+try:
+    import httpx2 as httpx
+except ImportError:  # pragma: no cover - fallback for environments using httpx
+    import httpx  # type: ignore[no-redef]
 from fastapi import HTTPException
 from openai import OpenAI
 from openai.lib.streaming.chat import ChatCompletionStreamState
@@ -21,26 +26,40 @@ DEEPSEEK_API_KEY = _DEFAULT_CONFIG.api_key
 DEEPSEEK_BASE_URL = _DEFAULT_CONFIG.base_url
 DEFAULT_CHAT_MODEL = _DEFAULT_CONFIG.default_model
 DEFAULT_TIMEOUT_SECONDS = _DEFAULT_CONFIG.timeout_seconds
+DEFAULT_MAX_RETRIES = _DEFAULT_CONFIG.provider_max_retries
 
 _DEFAULT_PROVIDER: DeepSeekProvider | None = None
+_DEFAULT_PROVIDER_LOCK = threading.Lock()
 
 
 def get_default_provider() -> DeepSeekProvider:
     """Return a shared process-wide DeepSeekProvider configured from env."""
     global _DEFAULT_PROVIDER
     if _DEFAULT_PROVIDER is None:
-        config = AIProviderConfig.from_env()
-        _DEFAULT_PROVIDER = DeepSeekProvider(
-            api_key=config.api_key,
-            base_url=config.base_url,
-            default_model=config.default_model,
-            timeout_seconds=config.timeout_seconds,
-        )
+        with _DEFAULT_PROVIDER_LOCK:
+            if _DEFAULT_PROVIDER is None:
+                config = AIProviderConfig.from_env()
+                _DEFAULT_PROVIDER = DeepSeekProvider(
+                    api_key=config.api_key,
+                    base_url=config.base_url,
+                    default_model=config.default_model,
+                    timeout_seconds=config.timeout_seconds,
+                    max_retries=config.provider_max_retries,
+                )
     return _DEFAULT_PROVIDER
 
 
+def close_default_provider() -> None:
+    """Release the shared process-wide provider HTTP connection pool on shutdown."""
+    global _DEFAULT_PROVIDER
+    with _DEFAULT_PROVIDER_LOCK:
+        if _DEFAULT_PROVIDER is not None:
+            _DEFAULT_PROVIDER.close()
+            _DEFAULT_PROVIDER = None
+
+
 class DeepSeekProvider(ChatProvider):
-    """OpenAI-compatible DeepSeek provider implementation."""
+    """OpenAI-compatible DeepSeek provider with reusable HTTP connection pooling."""
 
     def __init__(
         self,
@@ -48,21 +67,72 @@ class DeepSeekProvider(ChatProvider):
         base_url: str | None = None,
         default_model: str | None = None,
         timeout_seconds: float | None = None,
+        max_retries: int | None = None,
     ) -> None:
         self.api_key = api_key or DEEPSEEK_API_KEY
         self.base_url = base_url or DEEPSEEK_BASE_URL
         self.default_model = default_model or DEFAULT_CHAT_MODEL
         self.timeout_seconds = timeout_seconds if timeout_seconds is not None else DEFAULT_TIMEOUT_SECONDS
+        self.max_retries = max_retries if max_retries is not None else DEFAULT_MAX_RETRIES
+        self._client_lock = threading.Lock()
+        self._http_client: httpx.Client | None = None
+        self._cached_client: OpenAI | None = None
+        self._cached_stream_client: OpenAI | None = None
+
+    def _get_http_client(self) -> httpx.Client:
+        if self._http_client is None:
+            self._http_client = httpx.Client(
+                timeout=httpx.Timeout(self.timeout_seconds, connect=10.0),
+                limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+            )
+        return self._http_client
 
     def _client(self) -> OpenAI:
+        """Return a reusable OpenAI client for non-streaming calls (with transient retries)."""
         if not self.api_key:
             raise HTTPException(status_code=503, detail="AI provider is not configured")
-        return OpenAI(
-            api_key=self.api_key,
-            base_url=self.base_url,
-            timeout=self.timeout_seconds,
-            max_retries=0,
-        )
+        if self._cached_client is None:
+            with self._client_lock:
+                if self._cached_client is None:
+                    self._cached_client = OpenAI(
+                        api_key=self.api_key,
+                        base_url=self.base_url,
+                        timeout=self.timeout_seconds,
+                        max_retries=self.max_retries,
+                        http_client=self._get_http_client(),
+                    )
+        return self._cached_client
+
+    def _stream_client(self) -> OpenAI:
+        """Return a reusable OpenAI client with max_retries=0 for streaming calls.
+
+        Streaming must not retry mid-stream to avoid duplicating partial tokens.
+        Shares the same underlying httpx.Client connection pool as `_client()`.
+        When `_client()` is monkeypatched in tests, delegates to `_client()`.
+        """
+        client = self._client()
+        if client is not self._cached_client:
+            return client
+        if self._cached_stream_client is None:
+            with self._client_lock:
+                if self._cached_stream_client is None:
+                    self._cached_stream_client = OpenAI(
+                        api_key=self.api_key,
+                        base_url=self.base_url,
+                        timeout=self.timeout_seconds,
+                        max_retries=0,
+                        http_client=self._get_http_client(),
+                    )
+        return self._cached_stream_client
+
+    def close(self) -> None:
+        """Close the shared underlying httpx connection pool."""
+        with self._client_lock:
+            self._cached_client = None
+            self._cached_stream_client = None
+            if self._http_client is not None:
+                self._http_client.close()
+                self._http_client = None
 
     def complete(
         self,
@@ -115,7 +185,7 @@ class DeepSeekProvider(ChatProvider):
         tools: list[dict],
         config: ProviderConfig,
     ) -> Iterator[StreamDelta]:
-        """Real streaming turn.
+        """Real streaming turn with deterministic stream cleanup on exit/cancel.
 
         Reliability note: DeepSeek splits `tool_calls` across deltas
         (`id` / `function.name` / `function.arguments` arrive as separate
@@ -125,7 +195,7 @@ class DeepSeekProvider(ChatProvider):
         """
         payload = self._build_payload(messages)
 
-        stream = self._client().chat.completions.create(
+        stream = self._stream_client().chat.completions.create(
             model=config.model or self.default_model,
             messages=payload,
             tools=tools or None,
@@ -135,15 +205,20 @@ class DeepSeekProvider(ChatProvider):
         )
 
         state = ChatCompletionStreamState(input_tools=tools) if tools else ChatCompletionStreamState()
-        for chunk in stream:
-            state.handle_chunk(chunk)
-            if not chunk.choices:
-                continue
-            delta = chunk.choices[0].delta
-            reasoning = DeepSeekProvider._extract_reasoning(delta)
-            content = getattr(delta, "content", None) or ""
-            if reasoning or content:
-                yield StreamDelta(reasoning=reasoning, content=content)
+        try:
+            for chunk in stream:
+                state.handle_chunk(chunk)
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta
+                reasoning = DeepSeekProvider._extract_reasoning(delta)
+                content = getattr(delta, "content", None) or ""
+                if reasoning or content:
+                    yield StreamDelta(reasoning=reasoning, content=content)
+        finally:
+            close = getattr(stream, "close", None)
+            if callable(close):
+                close()
 
         completion = state.get_final_completion()
         message = completion.choices[0].message if completion.choices else None

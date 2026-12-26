@@ -454,6 +454,112 @@ class ToolReasoningEchoTest(unittest.TestCase):
         self.assertTrue(tool_turns)
         self.assertEqual("流式下的推理内容。", tool_turns[0].reasoning_content)
 
+    def test_parallel_tool_calls_append_single_assistant_turn_and_single_reasoning(self):
+        """回归：同一轮并行调用多个工具必须拼成 1 条 assistant 消息 + N 条 tool 消息。"""
+        seen = {}
+
+        class ParallelProvider(ChatProvider):
+            def __init__(self):
+                self._turns = [
+                    AssistantTurn(
+                        reasoning="一次并行查任务、文件和洞察。",
+                        tool_calls=[
+                            ToolCallRequest(id="c1", name="query_tasks", arguments="{}"),
+                            ToolCallRequest(id="c2", name="query_files", arguments="{}"),
+                            ToolCallRequest(id="c3", name="query_insights", arguments="{}"),
+                        ],
+                    ),
+                    AssistantTurn(content="已汇总全部结果。"),
+                ]
+
+            def complete(self, messages, config):
+                return ""
+
+            def complete_with_tools(self, messages, tools, config):
+                seen["messages"] = list(messages)
+                return self._turns.pop(0)
+
+        runtime = AssistantRuntime(
+            ParallelProvider(),
+            tool_executor=lambda n, a, r: [{"id": "1", "title": f"{n}-项"}],
+        )
+        runtime.execute(request())
+
+        assistant_tool_msgs = [m for m in seen["messages"] if m.role == "assistant" and m.tool_calls]
+        tool_result_msgs = [m for m in seen["messages"] if m.role == "tool"]
+        self.assertEqual(len(assistant_tool_msgs), 1)
+        self.assertEqual(len(assistant_tool_msgs[0].tool_calls), 3)
+        self.assertEqual(assistant_tool_msgs[0].reasoning_content, "一次并行查任务、文件和洞察。")
+        self.assertEqual([m.tool_call_id for m in tool_result_msgs], ["c1", "c2", "c3"])
+
+    def test_document_tool_labels_summaries_and_citation_dedup_and_budgets(self):
+        from runtimes.assistant.tools import execute_tool
+
+        turns = [
+            AssistantTurn(tool_calls=[
+                ToolCallRequest(id="c1", name="query_tasks", arguments="{}"),
+                ToolCallRequest(id="c2", name="query_tasks", arguments="{}"),
+            ]),
+            AssistantTurn(tool_calls=[
+                ToolCallRequest(
+                    id="c3",
+                    name="propose_document",
+                    arguments='{"action":"create_document","output_kind":"docx",'
+                              '"file_name":"周报.docx","create_content":{"title":"周报",'
+                              '"sections":[{"body":"本周进展"}]}}',
+                ),
+            ]),
+            AssistantTurn(content="方案已就绪。"),
+        ]
+
+        def mixed_executor(name, args, req):
+            if name == "propose_document":
+                return execute_tool(name, args, req)
+            return [{"id": "42", "title": "核心任务"}]
+
+        result = AssistantRuntime(FakeProvider(turns), tool_executor=mixed_executor).execute(request())
+        # Repeated query_tasks for the same item produces one deduplicated citation.
+        self.assertEqual(len(result.citations), 1)
+        self.assertEqual(result.citations[0].id, "42")
+
+        proposal_tool_event = next(
+            e for e in result.events if e.type == "tool_call" and e.tool == "propose_document"
+        )
+        self.assertEqual(proposal_tool_event.label, "生成文档提案")
+        self.assertEqual(proposal_tool_event.summary, "已生成文档方案，等待确认")
+
+        # Total history character budget is enforced even if each single message <= 4000 chars.
+        big_history = [{"role": "user", "content": "a" * 3500} for _ in range(10)]
+        with self.assertRaises(AssistantBudgetError):
+            AssistantRuntime(FakeProvider([])).execute(request(messages=big_history))
+
+        # Wall-clock duration budget fails closed.
+        with self.assertRaises(AssistantBudgetError):
+            AssistantRuntime(
+                FakeProvider([AssistantTurn(content="ok")]),
+                limits=AssistantLimits(max_duration_seconds=-1.0),
+            ).execute(request())
+
+    def test_intermediate_tool_turn_text_matches_between_stream_and_buffered(self):
+        turns = [
+            AssistantTurn(
+                content="我先帮你查一下当前任务。",
+                tool_calls=[ToolCallRequest(id="c1", name="query_tasks", arguments="{}")],
+            ),
+            AssistantTurn(content="共找到 1 条任务。"),
+        ]
+        captured = collect_stream(
+            AssistantRuntime(StreamingFakeProvider(turns), tool_executor=lambda n, a, r: [{"id": "1", "title": "A"}]),
+            request(),
+        )
+        buffered = AssistantRuntime(
+            FakeProvider(turns), tool_executor=lambda n, a, r: [{"id": "1", "title": "A"}]
+        ).execute(request())
+        self.assertIn("我先帮你查一下当前任务。", captured.done_text)
+        self.assertIn("共找到 1 条任务。", captured.done_text)
+        self.assertEqual(_semantic_text(buffered), captured.done_text)
+        self.assertEqual(_squash(_semantic_text(buffered)), _squash(captured.text))
+
 
 class AssistantRouteTest(unittest.TestCase):
     def tearDown(self):
@@ -843,6 +949,23 @@ class AssistantStreamRouteTest(unittest.TestCase):
         self.assertIn("event: error", body)
         self.assertNotIn("too many turns", body)
         self.assertNotIn("event: done", body)
+
+    def test_stream_route_fails_fast_when_concurrency_saturated(self):
+        import threading
+        from unittest.mock import patch
+        from api.routes import assistant as route
+
+        sem = threading.BoundedSemaphore(1)
+        sem.acquire()
+        try:
+            with patch.object(route, "ASSISTANT_SEMAPHORE", sem), patch.object(
+                route, "ASSISTANT_ACQUIRE_TIMEOUT_SECONDS", 0.01
+            ):
+                body = self._drain(AssistantRuntime(FakeProvider([AssistantTurn(content="ok")])))
+            self.assertIn("event: error", body)
+            self.assertIn("busy", body)
+        finally:
+            sem.release()
 
 
 if __name__ == "__main__":

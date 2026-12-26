@@ -353,7 +353,7 @@ public class ChatAssistantController {
 
         String answer = response.getEvents() == null ? "" : response.getEvents().stream()
                 .filter(event -> "text".equals(event.getType()))
-                .map(AssistantEventVO::getContent)
+                .map(event -> event.getContent() instanceof String s ? s : null)
                 .filter(Objects::nonNull)
                 .reduce((first, second) -> second)
                 .orElse("");

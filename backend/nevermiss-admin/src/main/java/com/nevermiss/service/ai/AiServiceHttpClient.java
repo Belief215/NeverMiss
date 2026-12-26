@@ -133,14 +133,31 @@ public class AiServiceHttpClient implements AiServiceClient {
                     continue;
                 }
                 AssistantEventVO event = new AssistantEventVO();
-                event.setType(eventObj.getStr("type"));
-                event.setContent(eventObj.getStr("content"));
-                event.setDurationMs(eventObj.getInt("durationMs"));
-                event.setTool(eventObj.getStr("tool"));
-                event.setLabel(eventObj.getStr("label"));
-                event.setStatus(eventObj.getStr("status"));
-                event.setSummary(eventObj.getStr("summary"));
-                event.setText(eventObj.getStr("text"));
+                String eventType = eventObj.getStr("type");
+                event.setType(eventType);
+                if ("document_proposal".equals(eventType)) {
+                    event.setAction(eventObj.getStr("action"));
+                    event.setReferenceFileId(eventObj.getStr("referenceFileId"));
+                    event.setOutputKind(eventObj.getStr("outputKind"));
+                    event.setFileName(eventObj.getStr("fileName"));
+                    event.setTargetFormat(eventObj.getStr("targetFormat"));
+                    JSONObject docContent = eventObj.getJSONObject("content");
+                    if (docContent != null) {
+                        event.setContent(docContent);
+                    }
+                    JSONObject createContent = eventObj.getJSONObject("createContent");
+                    if (createContent != null) {
+                        event.setCreateContent(createContent);
+                    }
+                } else {
+                    event.setContent(eventObj.getStr("content"));
+                    event.setDurationMs(eventObj.getInt("durationMs"));
+                    event.setTool(eventObj.getStr("tool"));
+                    event.setLabel(eventObj.getStr("label"));
+                    event.setStatus(eventObj.getStr("status"));
+                    event.setSummary(eventObj.getStr("summary"));
+                    event.setText(eventObj.getStr("text"));
+                }
                 eventList.add(event);
             }
         }

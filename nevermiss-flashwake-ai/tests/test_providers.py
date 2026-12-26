@@ -187,6 +187,66 @@ class DeepSeekProviderTest(unittest.TestCase):
         self.assertFalse(turn.wants_tools)
         self.assertEqual(turn.content, "直接回答")
 
+    def test_client_is_reused_and_shares_pool_with_stream_client(self):
+        provider = DeepSeekProvider(
+            api_key="test-key",
+            base_url="https://test.deepseek.com",
+            default_model="deepseek-chat",
+            timeout_seconds=5.0,
+            max_retries=2,
+        )
+        try:
+            c1 = provider._client()
+            c2 = provider._client()
+            stream_c = provider._stream_client()
+            self.assertIs(c1, c2)
+            self.assertEqual(c1.max_retries, 2)
+            self.assertEqual(stream_c.max_retries, 0)
+            self.assertIs(c1._client, stream_c._client)
+        finally:
+            provider.close()
+        self.assertIsNone(provider._http_client)
+
+    def test_stream_turn_always_closes_underlying_stream_on_early_exit(self):
+        class ClosableStream:
+            def __init__(self):
+                self.closed = False
+                self._emitted = False
+
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                if self._emitted:
+                    raise StopIteration
+                self._emitted = True
+                chunk = MagicMock()
+                chunk.choices = [MagicMock()]
+                chunk.choices[0].delta.content = "hello"
+                chunk.choices[0].delta.reasoning_content = None
+                chunk.choices[0].delta.model_extra = {}
+                return chunk
+
+            def close(self):
+                self.closed = True
+
+        fake_stream = ClosableStream()
+        fake_client = MagicMock()
+        fake_client.chat.completions.create.return_value = fake_stream
+
+        with patch.object(self.provider, "_client", return_value=fake_client):
+            with patch("providers.deepseek.ChatCompletionStreamState") as state_cls:
+                gen = self.provider.stream_turn(
+                    [ChatMessage(role="user", content="hi")],
+                    [],
+                    ProviderConfig(model="test-model"),
+                )
+                first = next(gen)
+                self.assertEqual(first.content, "hello")
+                gen.close()
+
+        self.assertTrue(fake_stream.closed)
+        state_cls.assert_called_once()
 
 
 if __name__ == "__main__":

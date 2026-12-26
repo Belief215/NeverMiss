@@ -31,6 +31,10 @@ class SystemPromptIdentityTest(unittest.TestCase):
         # 身份注入不能被写成新的编造空间。
         self.assertIn("不要编造", SYSTEM_PROMPT)
 
+    def test_prompt_covers_create_document_and_prompt_injection_guard(self):
+        self.assertIn("create_document", SYSTEM_PROMPT)
+        self.assertIn("不可信数据", SYSTEM_PROMPT)
+
 
 class RuntimeContextTest(unittest.TestCase):
     def test_context_injects_real_time_not_training_data(self):
@@ -38,9 +42,19 @@ class RuntimeContextTest(unittest.TestCase):
         text = build_runtime_context(fixed)
 
         self.assertIn("2026-09-26", text)
+        self.assertIn("星期六", text)
         self.assertIn("15:04", text)
         # 时区必须可见：跨时区团队对"今天"的理解不同。
         self.assertIn("UTC+08:00", text)
+
+    def test_context_injects_reference_file_attachment_status(self):
+        no_file = build_runtime_context(reference_file_count=0)
+        self.assertIn("未附加参考文件", no_file)
+        self.assertIn("create_document", no_file)
+
+        with_files = build_runtime_context(reference_file_count=2)
+        self.assertIn("2 份参考文件", with_files)
+        self.assertIn("read_document_structure", with_files)
 
     def test_context_marks_relative_time_baseline(self):
         text = build_runtime_context(datetime(2026, 1, 2, 3, 4, tzinfo=timezone.utc))

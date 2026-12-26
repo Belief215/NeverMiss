@@ -132,6 +132,29 @@ class AiServiceHttpClientTest {
     }
 
     @Test
+    void parseAssistantResponseMapsDocumentProposalEvent() {
+        String json = "{\"code\":200,\"msg\":\"success\",\"data\":{"
+                + "\"events\":["
+                + "{\"type\":\"document_proposal\",\"action\":\"create_document\","
+                + "\"referenceFileId\":null,\"outputKind\":\"docx\",\"fileName\":\"周报.docx\","
+                + "\"createContent\":{\"title\":\"本周周报\",\"sections\":[{\"body\":\"进展\"}]},"
+                + "\"targetFormat\":null},"
+                + "{\"type\":\"text\",\"content\":\"方案已就绪\"}"
+                + "],\"citations\":[],\"model\":\"deepseek-chat\",\"turns\":2}}";
+
+        var response = client.parseAssistantResponse(json);
+        assertEquals(2, response.getEvents().size());
+        var proposal = response.getEvents().get(0);
+        assertEquals("document_proposal", proposal.getType());
+        assertEquals("create_document", proposal.getAction());
+        assertEquals("docx", proposal.getOutputKind());
+        assertEquals("周报.docx", proposal.getFileName());
+        assertNotNull(proposal.getCreateContent());
+        assertEquals("本周周报", proposal.getCreateContent().get("title"));
+        assertEquals("方案已就绪", response.getEvents().get(1).getContent());
+    }
+
+    @Test
     void outboundCallsAttachConfiguredServiceTokenAndRejectUnauthorized() throws Exception {
         List<String> receivedTokens = new ArrayList<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
