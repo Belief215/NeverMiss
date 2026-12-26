@@ -30,11 +30,19 @@
 
 ## 界面预览（纯合成演示数据）
 
-> 以下演示画面均基于纯合成演示数据与测试账号（`13800138000`）渲染，不包含任何真实个人或企业聊天数据。
+> 以下 6 组共 18 屏真机实测画面均基于纯合成演示数据与测试账号（`13800138000`）渲染，覆盖全部主页面、核心子抽屉、App 内服务器配置与深色模式，不包含任何真实个人或企业聊天数据。
 
-![NeverMiss 核心工作台演示](./assets/screenshots/workbench-overview.png)
+![NeverMiss 核心工作台演示：首页、AI 洞察与已连接群组](./assets/screenshots/workbench-overview.png)
 
-![NeverMiss 助理、历史与安全登录演示](./assets/screenshots/assistant-history-login.png)
+![NeverMiss 工作台子页面演示：日程时间线、文件详情与洞察场景还原](./assets/screenshots/workbench-subpages.png)
+
+![NeverMiss 历史记忆与回溯演示：找内容、看回顾与记录详情](./assets/screenshots/history-workflow.png)
+
+![NeverMiss 专属 AI 助理演示：流式对话、任务来源溯源与参考文件选择器](./assets/screenshots/assistant-workflow.png)
+
+![NeverMiss 设置中心与自托管服务器配置演示](./assets/screenshots/settings-and-server.png)
+
+![NeverMiss 深色模式与安全登录演示](./assets/screenshots/dark-mode-and-login.png)
 
 ## 定位与安全边界（v0.1.0 开源自托管）
 
