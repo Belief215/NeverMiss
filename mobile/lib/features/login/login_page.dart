@@ -131,7 +131,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       const SizedBox(width: NmSpace.xs),
                       const NmBadge(
-                        label: '租户成员',
+                        label: '开源自托管',
                         tone: NmBadgeTone.brand,
                         compact: true,
                       ),
@@ -259,7 +259,7 @@ class _LoginPageState extends State<LoginPage> {
             ),
             const SizedBox(height: NmSpace.lg),
             Text(
-              '企业/租户内部使用',
+              '自托管工作区 · 联系管理员开通账号',
               style: NmTextStyles.caption.copyWith(color: c.inkPlaceholder),
             ),
           ],
@@ -278,14 +278,17 @@ class _Brand extends StatelessWidget {
     return Column(
       children: [
         Container(
-          width: 56,
-          height: 56,
+          width: 60,
+          height: 60,
           decoration: BoxDecoration(
-            color: c.brand,
             borderRadius: BorderRadius.circular(NmTokens.radiusLg),
-            boxShadow: NmTokens.shadowSubtle,
+            boxShadow: NmTokens.shadowFloating,
           ),
-          child: Icon(Icons.auto_awesome, color: c.inkInverse, size: 26),
+          clipBehavior: Clip.antiAlias,
+          child: const CustomPaint(
+            size: Size(60, 60),
+            painter: _NmBrandLogoPainter(),
+          ),
         ),
         const SizedBox(height: NmSpace.sm),
         Text(
@@ -297,7 +300,7 @@ class _Brand extends StatelessWidget {
         ),
         const SizedBox(height: NmSpace.xxs),
         Text(
-          '专属 AI 工作助理',
+          '智群闪醒 · 开源自托管 AI 工作台',
           style: NmTextStyles.caption.copyWith(
             fontSize: 13,
             color: c.inkMuted,
@@ -306,4 +309,81 @@ class _Brand extends StatelessWidget {
       ],
     );
   }
+}
+
+/// M4-2c 官方钴蓝 `N + ✦` 品牌矢量图标绘制器（与 `assets/logo.svg` 同源几何）。
+class _NmBrandLogoPainter extends CustomPainter {
+  const _NmBrandLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    // 主背景钴蓝渐变
+    final bgPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment(-0.76, -0.88),
+        end: Alignment(0.76, 0.88),
+        colors: [Color(0xFF3B82F6), Color(0xFF2563EB), Color(0xFF1A3594)],
+        stops: [0.0, 0.48, 1.0],
+      ).createShader(rect);
+    canvas.drawRect(rect, bgPaint);
+
+    // 映射 72×72 viewBox（原 108 坐标系裁切 18..90）
+    double sx(double v) => ((v - 18) / 72) * size.width;
+    double sy(double v) => ((v - 18) / 72) * size.height;
+    double sw(double v) => (v / 72) * size.width;
+
+    // 左竖柱
+    final leftPillar = RRect.fromRectAndRadius(
+      Rect.fromLTWH(sx(33.5), sy(34.5), sw(9.6), sw(39.0)),
+      Radius.circular(sw(4.8)),
+    );
+    canvas.drawRRect(
+      leftPillar,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xF0FFFFFF), Color(0xCCDBEAFE)],
+        ).createShader(leftPillar.outerRect),
+    );
+
+    // 右短柱
+    final rightPillar = RRect.fromRectAndRadius(
+      Rect.fromLTWH(sx(64.9), sy(49.5), sw(9.6), sw(24.0)),
+      Radius.circular(sw(4.8)),
+    );
+    canvas.drawRRect(
+      rightPillar,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xF2EFF6FF), Color(0xD1BFDBFE)],
+        ).createShader(rightPillar.outerRect),
+    );
+
+    // 居中斜连带
+    canvas.drawLine(
+      Offset(sx(38.3), sy(39.3)),
+      Offset(sx(69.7), sy(68.7)),
+      Paint()
+        ..color = Colors.white
+        ..strokeWidth = sw(9.6)
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // 右上星芒 ✦
+    final spark = Path()
+      ..moveTo(sx(69.7), sy(29.2))
+      ..cubicTo(sx(70.35), sy(34.15), sx(72.15), sy(35.95), sx(77.3), sy(36.8))
+      ..cubicTo(sx(72.15), sy(37.65), sx(70.35), sy(39.45), sx(69.7), sy(44.4))
+      ..cubicTo(sx(69.05), sy(39.45), sx(67.25), sy(37.65), sx(62.1), sy(36.8))
+      ..cubicTo(sx(67.25), sy(35.95), sx(69.05), sy(34.15), sx(69.7), sy(29.2))
+      ..close();
+    canvas.drawPath(spark, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

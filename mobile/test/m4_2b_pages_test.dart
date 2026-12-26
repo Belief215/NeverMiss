@@ -259,8 +259,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 320));
       expect(find.byType(NmSheetDragHandle), findsOneWidget);
       expect(find.byType(NmSheetHeader), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsNothing);
       expect(find.text('模型处理'), findsOneWidget);
-      await tester.tap(find.byTooltip('关闭'));
+      // 抽屉无冗余关闭叉号，直接点击遮罩或手势关闭
+      await tester.tapAt(const Offset(195, 80));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 280));
 
@@ -379,7 +381,7 @@ void main() {
 
         expect(find.text('NeverMiss'), findsOneWidget);
         expect(find.text('手机号登录'), findsOneWidget);
-        expect(find.text('租户成员'), findsOneWidget);
+        expect(find.text('开源自托管'), findsOneWidget);
         expect(find.text('进入工作台'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }

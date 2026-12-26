@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../api/document_api.dart';
 import '../../api/home_api.dart';
+import '../../core/download_service.dart';
 import '../../core/nm_client.dart';
 import '../../core/page_cache.dart';
 import '../../models/nm_models.dart';
@@ -11,6 +13,7 @@ import '../../ui/nm_state.dart';
 import '../../ui/nm_swipe_action.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
+import 'home_file_detail_sheet.dart';
 import 'timeline_sheet.dart';
 
 part 'home_header_summary.dart';
@@ -38,6 +41,10 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late final HomeApi _api = HomeApi(widget.client);
+  late final InsightApi _insightApi = InsightApi(widget.client);
+  late final DocumentApi _documentApi = DocumentApi(widget.client);
+  final DownloadService _downloadService = DownloadService();
+  final Set<String> _completing = {};
 
   DailySummary? _summary;
   List<ExtractedItem> _tasks = const [];
@@ -331,12 +338,30 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _completeTask(ExtractedItem task) {
-    // H5 `completeTask` 仅本地移除并提示，未调用后端接口。
-    setState(() => _tasks = _tasks.where((t) => t.id != task.id).toList());
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('任务已标记处理')),
-    );
+  Future<void> _completeTask(ExtractedItem task) async {
+    final id = task.id;
+    if (id == null || _completing.contains('$id')) return;
+    setState(() => _completing.add('$id'));
+    try {
+      await _insightApi.archiveTask(id);
+      if (!mounted) return;
+      final remaining = _tasks.where((t) => t.id != id).toList();
+      setState(() => _tasks = remaining);
+      unawaited(PageCache.write(
+        CacheKeys.homeTasks,
+        [for (final t in remaining) t.toJson()],
+      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('任务已标记处理')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('标记处理失败，请重试')),
+      );
+    } finally {
+      if (mounted) setState(() => _completing.remove('$id'));
+    }
   }
 
   @override

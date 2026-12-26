@@ -36,104 +36,22 @@ extension _ChatSheetActions on _ChatSheetState {
       id: id,
       downloadUrl: citation['downloadUrl'] as String?,
     );
+    final hostContext = context;
 
     await NmBottomSheet.showCompact<void>(
-      context,
-      child: Builder(
-        builder: (sheetContext) {
-          final c = sheetContext.nmColors;
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                NmBadge(
-                  label: citation['source'] == DownloadPolicy.sourceGenerated
-                      ? '助理生成文件'
-                      : '在线文件',
-                  tone: citation['source'] == DownloadPolicy.sourceGenerated
-                      ? NmBadgeTone.success
-                      : NmBadgeTone.brand,
-                  compact: true,
-                ),
-                const SizedBox(height: NmSpace.xs),
-                Text(
-                  '${citation['title'] ?? citation['fileName'] ?? '未命名文件'}',
-                  style: NmTextStyles.sectionTitle.copyWith(color: c.inkPrimary),
-                ),
-                if (citation['groupName'] != null) ...[
-                  const SizedBox(height: NmSpace.xs),
-                  Text(
-                    '来源群聊：${citation['groupName']}',
-                    style: NmTextStyles.caption.copyWith(color: c.inkMuted),
-                  ),
-                ],
-                if (target == null) ...[
-                  const SizedBox(height: NmSpace.sm),
-                  Text(
-                    '该文件当前没有可用的下载地址。',
-                    style: NmTextStyles.caption.copyWith(color: c.inkMuted),
-                  ),
-                ],
-                const SizedBox(height: NmSpace.md),
-                if (target != null)
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: () async {
-                        final url = await _resolveDownloadUrl(target);
-                        if (!sheetContext.mounted) return;
-                        if (url == null) {
-                          ScaffoldMessenger.of(sheetContext).showSnackBar(
-                            const SnackBar(content: Text('无法获取下载地址')),
-                          );
-                          return;
-                        }
-
-                        final name =
-                            '${citation['title'] ?? citation['fileName'] ?? '下载文件'}';
-                        _update(() => _downloading = true);
-                        try {
-                          final result = await _downloadService.download(
-                            url: url,
-                            fileName: name,
-                            accountId: AuthStore.instance.accountIdSync,
-                          );
-                          if (!sheetContext.mounted) return;
-                          Navigator.of(sheetContext).pop();
-                          if (!mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('已保存到 ${result.path}'),
-                              duration: const Duration(seconds: 4),
-                            ),
-                          );
-                        } on DownloadException catch (e) {
-                          if (!sheetContext.mounted) return;
-                          ScaffoldMessenger.of(sheetContext)
-                              .showSnackBar(SnackBar(content: Text(e.message)));
-                        } finally {
-                          if (mounted) _update(() => _downloading = false);
-                        }
-                      },
-                      icon: _downloading
-                          ? SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: c.inkInverse,
-                              ),
-                            )
-                          : const Icon(Icons.download_rounded, size: 18),
-                      label: Text(_downloading ? '下载中…' : '下载'),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(NmTokens.touchTarget),
-                      ),
-                    ),
-                  ),
-              ],
+      hostContext,
+      child: _SourceDetailSheetBody(
+        citation: citation,
+        hasTarget: target != null,
+        resolveUrl:
+            target == null ? null : () => _resolveDownloadUrl(target),
+        downloadService: _downloadService,
+        onSaved: (path) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(hostContext).showSnackBar(
+            SnackBar(
+              content: Text('已保存到 $path'),
+              duration: const Duration(seconds: 4),
             ),
           );
         },
@@ -333,6 +251,137 @@ extension _ChatSheetActions on _ChatSheetState {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// 来源详情抽屉独立状态组件：持有自身 `_downloading` 状态，避免父页 `setState`
+/// 无法驱动 `showModalBottomSheet` 内部转圈与禁用态刷新。
+class _SourceDetailSheetBody extends StatefulWidget {
+  const _SourceDetailSheetBody({
+    required this.citation,
+    required this.hasTarget,
+    required this.resolveUrl,
+    required this.downloadService,
+    required this.onSaved,
+  });
+
+  final Map<String, dynamic> citation;
+  final bool hasTarget;
+  final Future<String?> Function()? resolveUrl;
+  final DownloadService downloadService;
+  final ValueChanged<String> onSaved;
+
+  @override
+  State<_SourceDetailSheetBody> createState() => _SourceDetailSheetBodyState();
+}
+
+class _SourceDetailSheetBodyState extends State<_SourceDetailSheetBody> {
+  bool _downloading = false;
+  String _error = '';
+
+  Future<void> _handleDownload() async {
+    final resolver = widget.resolveUrl;
+    if (_downloading || resolver == null) return;
+    setState(() {
+      _downloading = true;
+      _error = '';
+    });
+    try {
+      final url = await resolver();
+      if (!mounted) return;
+      if (url == null) {
+        setState(() => _error = '无法获取下载地址，请稍后重试');
+        return;
+      }
+      final name =
+          '${widget.citation['title'] ?? widget.citation['fileName'] ?? '下载文件'}';
+      final result = await widget.downloadService.download(
+        url: url,
+        fileName: name,
+        accountId: AuthStore.instance.accountIdSync,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      widget.onSaved(result.path);
+    } on DownloadException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = '下载失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.nmColors;
+    final citation = widget.citation;
+    final isGenerated = citation['source'] == DownloadPolicy.sourceGenerated;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NmBadge(
+            label: isGenerated ? '助理生成文件' : '在线文件',
+            tone: isGenerated ? NmBadgeTone.success : NmBadgeTone.brand,
+            compact: true,
+          ),
+          const SizedBox(height: NmSpace.xs),
+          Text(
+            '${citation['title'] ?? citation['fileName'] ?? '未命名文件'}',
+            style: NmTextStyles.sectionTitle.copyWith(color: c.inkPrimary),
+          ),
+          if (citation['groupName'] != null) ...[
+            const SizedBox(height: NmSpace.xs),
+            Text(
+              '来源群聊：${citation['groupName']}',
+              style: NmTextStyles.caption.copyWith(color: c.inkMuted),
+            ),
+          ],
+          if (!widget.hasTarget) ...[
+            const SizedBox(height: NmSpace.sm),
+            Text(
+              '该文件当前没有可用的下载地址。',
+              style: NmTextStyles.caption.copyWith(color: c.inkMuted),
+            ),
+          ],
+          if (_error.isNotEmpty) ...[
+            const SizedBox(height: NmSpace.sm),
+            NmNotice(
+              tone: NmNoticeTone.error,
+              child: Text(_error),
+            ),
+          ],
+          const SizedBox(height: NmSpace.md),
+          if (widget.hasTarget)
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _downloading ? null : _handleDownload,
+                icon: _downloading
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: c.inkInverse,
+                        ),
+                      )
+                    : const Icon(Icons.download_rounded, size: 18),
+                label: Text(_downloading ? '下载中…' : '下载'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(NmTokens.touchTarget),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

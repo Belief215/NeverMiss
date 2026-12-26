@@ -1,85 +1,50 @@
 part of 'assistant_page.dart';
 
 extension _AssistantPageSections on _AssistantPageState {
-  /// 底部悬浮入口（Notion 风格胶囊输入栏，统一品牌钴蓝与 Level 2 浮层阴影）。
+  /// 底部悬浮入口（收敛为单一清爽胶囊，移除与当前列表重复的「历史」钮和重复「新建」钮）。
   Widget _floatingComposer() {
     final c = context.nmColors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 0, 0, NmSpace.sm),
-      child: Row(
-        children: [
-          _circleButton(
-            icon: Icons.history_rounded,
-            tooltip: '历史对话',
-            onTap: () => _showConversationsSheet(context),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: NmPressable(
-              soft: true,
-              onTap: () => _openChat(),
-              child: Container(
-                height: 50,
-                padding: const EdgeInsets.symmetric(horizontal: NmSpace.md),
-                decoration: BoxDecoration(
-                  color: c.surfaceElevated,
-                  borderRadius: BorderRadius.circular(NmTokens.radiusPill),
-                  border: Border.all(color: c.borderHairline),
-                  boxShadow: NmTokens.shadowFloating,
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.auto_awesome, size: 17, color: c.brand),
-                    const SizedBox(width: 10),
-                    Text(
-                      '问点什么…',
-                      style: NmTextStyles.body.copyWith(
-                        color: c.inkPlaceholder,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          _circleButton(
-            icon: Icons.edit_outlined,
-            tooltip: '开启新对话',
-            accent: true,
-            onTap: () => _openChat(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _circleButton({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onTap,
-    bool accent = false,
-  }) {
-    final c = context.nmColors;
-    return Tooltip(
-      message: tooltip,
       child: NmPressable(
         soft: true,
-        onTap: onTap,
+        onTap: () => _openChat(),
         child: Container(
-          width: 50,
-          height: 50,
-          alignment: Alignment.center,
+          height: 52,
+          padding: const EdgeInsets.fromLTRB(NmSpace.md, 0, 8, 0),
           decoration: BoxDecoration(
-            color: accent ? c.brand : c.surfaceElevated,
-            shape: BoxShape.circle,
-            border: accent ? null : Border.all(color: c.borderHairline),
+            color: c.surfaceElevated,
+            borderRadius: BorderRadius.circular(NmTokens.radiusPill),
+            border: Border.all(color: c.borderHairline),
             boxShadow: NmTokens.shadowFloating,
           ),
-          child: Icon(
-            icon,
-            size: 20,
-            color: accent ? c.inkInverse : c.inkPrimary,
+          child: Row(
+            children: [
+              Icon(Icons.auto_awesome, size: 17, color: c.brand),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '问点什么…',
+                  style: NmTextStyles.body.copyWith(
+                    color: c.inkPlaceholder,
+                  ),
+                ),
+              ),
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.brand,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.arrow_upward_rounded,
+                  size: 18,
+                  color: c.inkInverse,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -106,8 +71,8 @@ class _ConversationsSheetBody extends StatefulWidget {
 
   final List<ConversationItem> sessions;
   final void Function(ConversationItem item) onOpen;
-  final Future<void> Function(ConversationItem item) onDelete;
-  final Future<void> Function(ConversationItem item) onRename;
+  final Future<bool> Function(ConversationItem item) onDelete;
+  final Future<String?> Function(ConversationItem item) onRename;
 
   @override
   State<_ConversationsSheetBody> createState() => _ConversationsSheetBodyState();
@@ -134,22 +99,40 @@ class _ConversationsSheetBodyState extends State<_ConversationsSheetBody> {
                     description: '开启一次新对话后，历史记录会自动保存在这里。',
                   )
                 : ListView(
-                    physics: NmScrollPhysics.bouncing,
+                    physics: NmScrollPhysics.sheet,
                     padding: const EdgeInsets.all(NmSpace.md),
                     children: [
                       ConversationList(
                         groups: groupConversations(_items),
                         onOpen: widget.onOpen,
                         onDelete: (item) async {
-                          setState(() {
-                            _items =
-                                _items.where((s) => s.id != item.id).toList();
-                          });
-                          await widget.onDelete(item);
+                          final deleted = await widget.onDelete(item);
+                          if (deleted && mounted) {
+                            setState(() {
+                              _items = _items
+                                  .where((s) => s.id != item.id)
+                                  .toList();
+                            });
+                          }
                         },
                         onRename: (item) async {
-                          await widget.onRename(item);
-                          if (mounted) setState(() {});
+                          final newTitle = await widget.onRename(item);
+                          if (newTitle != null && mounted) {
+                            setState(() {
+                              _items = [
+                                for (final s in _items)
+                                  if (s.id == item.id)
+                                    ConversationItem(
+                                      id: s.id,
+                                      title: newTitle,
+                                      lastMessageAt: s.lastMessageAt,
+                                      messageCount: s.messageCount,
+                                    )
+                                  else
+                                    s,
+                              ];
+                            });
+                          }
                         },
                       ),
                     ],

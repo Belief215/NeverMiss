@@ -153,7 +153,7 @@ extension _HomeCalendarFiles on _HomePageState {
       opacity: current ? 1 : 0.28,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: hasDeadline ? () => _showDay(day) : null,
+        onTap: current ? () => _showDay(day) : null,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -253,13 +253,11 @@ extension _HomeCalendarFiles on _HomePageState {
   /// 克制白底文件卡：按扩展名轻度区分图标语义，杜绝随机四色彩虹渐变。
   Widget _fileCard(FileInfo file) {
     final c = context.nmColors;
-    final visual = _fileTypeVisual(c, file.name);
+    final visual = homeFileTypeVisual(c, file.name);
 
     return NmPressable(
       soft: true,
-      onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${file.name} 已收录，AI 正在学习')),
-      ),
+      onTap: () => _openFileSheet(file),
       child: SizedBox(
         width: 164,
         child: NmCard(
@@ -335,30 +333,34 @@ extension _HomeCalendarFiles on _HomePageState {
       ),
     );
   }
-}
 
-({Color bg, Color fg, IconData icon}) _fileTypeVisual(
-  NmColors c,
-  String fileName,
-) {
-  final lower = fileName.toLowerCase();
-  if (lower.endsWith('.pdf')) {
-    return (bg: c.dangerSoft, fg: c.danger, icon: Icons.picture_as_pdf_outlined);
+  /// 打开文件详情与真下载抽屉（接入 `DocumentApi.downloadUrl` + `DownloadService`）。
+  Future<void> _openFileSheet(FileInfo file) async {
+    final hostContext = context;
+    await HomeFileDetailSheet.show(
+      hostContext,
+      file: file,
+      resolveUrl: () async {
+        if (file.id.isEmpty) return null;
+        try {
+          final url = await _documentApi.downloadUrl(file.id);
+          return url.isEmpty ? null : url;
+        } catch (_) {
+          return null;
+        }
+      },
+      downloadService: _downloadService,
+      onSaved: (path) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(hostContext).showSnackBar(
+          SnackBar(
+            content: Text('已保存到 $path'),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      },
+    );
   }
-  if (lower.endsWith('.xls') ||
-      lower.endsWith('.xlsx') ||
-      lower.endsWith('.csv')) {
-    return (bg: c.successSoft, fg: c.success, icon: Icons.table_chart_outlined);
-  }
-  if (lower.endsWith('.ppt') || lower.endsWith('.pptx')) {
-    return (bg: c.warningSoft, fg: c.warning, icon: Icons.slideshow_outlined);
-  }
-  if (lower.endsWith('.doc') ||
-      lower.endsWith('.docx') ||
-      lower.endsWith('.md')) {
-    return (bg: c.brandSoft, fg: c.brand, icon: Icons.description_outlined);
-  }
-  return (bg: c.surfaceSubtle, fg: c.inkSecondary, icon: Icons.insert_drive_file_outlined);
 }
 
 Color _priorityDotColor(NmColors c, NmPriorityLevel level) => switch (level) {

@@ -99,14 +99,49 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
-  Future<void> _deleteConversation(ConversationItem item) async {
+  Future<bool> _deleteConversation(ConversationItem item) async {
+    final c = context.nmColors;
+    final confirmed = await NmDialog.show<bool>(
+      context,
+      title: '删除该对话？',
+      subtitle: '「${item.title}」删除后云端记录将无法恢复。',
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          style: TextButton.styleFrom(
+            foregroundColor: c.inkSecondary,
+            minimumSize: const Size(64, NmTokens.touchTarget),
+          ),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          style: FilledButton.styleFrom(
+            backgroundColor: c.danger,
+            foregroundColor: c.inkInverse,
+            minimumSize: const Size(76, NmTokens.touchTarget),
+          ),
+          child: const Text('删除'),
+        ),
+      ],
+    );
+    if (confirmed != true || !mounted) return false;
+
     try {
       await _api.deleteConversation(item.id);
-      if (!mounted) return;
-      setState(() => _sessions = _sessions.where((s) => s.id != item.id).toList());
+      if (!mounted) return true;
+      final remaining = _sessions.where((s) => s.id != item.id).toList();
+      setState(() => _sessions = remaining);
+      await PageCache.write(
+        CacheKeys.assistantSessions,
+        [for (final s in remaining) s.toJson()],
+      );
+      return true;
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('删除失败：$e')));
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('删除失败：$e')));
+      return false;
     }
   }
 
@@ -114,7 +149,8 @@ class _AssistantPageState extends State<AssistantPage> {
   ///
   /// 走 `PUT /api/assistant/conversations/{id}`：**服务端持久化**。
   /// 成功后本地乐观更新列表，省一次列表请求；失败则回滚并提示。
-  Future<void> _renameConversation(ConversationItem item) async {
+  /// 返回持久化后的新标题；取消或失败返回 null（供抽屉同步刷新）。
+  Future<String?> _renameConversation(ConversationItem item) async {
     final newTitle = await NmDialog.prompt(
       context,
       title: '重命名会话',
@@ -126,39 +162,45 @@ class _AssistantPageState extends State<AssistantPage> {
       confirmLabel: '保存',
     );
 
-    if (!mounted || newTitle == null || newTitle.isEmpty) return;
-    if (newTitle == item.title) return;
+    if (!mounted || newTitle == null || newTitle.isEmpty) return null;
+    if (newTitle == item.title) return null;
 
     // 乐观更新：先改本地，界面立即响应。
     final previous = _sessions;
-    setState(() {
-      _sessions = [
-        for (final s in _sessions)
-          if (s.id == item.id)
-            ConversationItem(
-              id: s.id,
-              title: newTitle,
-              lastMessageAt: s.lastMessageAt,
-              messageCount: s.messageCount,
-            )
-          else
-            s,
-      ];
-    });
+    final updated = [
+      for (final s in _sessions)
+        if (s.id == item.id)
+          ConversationItem(
+            id: s.id,
+            title: newTitle,
+            lastMessageAt: s.lastMessageAt,
+            messageCount: s.messageCount,
+          )
+        else
+          s,
+    ];
+    setState(() => _sessions = updated);
 
     try {
       await _api.renameConversation(item.id, newTitle);
-      if (!mounted) return;
+      if (!mounted) return newTitle;
+      await PageCache.write(
+        CacheKeys.assistantSessions,
+        [for (final s in updated) s.toJson()],
+      );
+      if (!mounted) return newTitle;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('已重命名')),
       );
+      return newTitle;
     } catch (e) {
       // 失败必须回滚，否则界面会显示一个并未保存的标题。
-      if (!mounted) return;
+      if (!mounted) return null;
       setState(() => _sessions = previous);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('重命名失败：$e')),
       );
+      return null;
     }
   }
 

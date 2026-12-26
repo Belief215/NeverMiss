@@ -80,7 +80,7 @@ extension _ChatSheetViews on _ChatSheetState {
     }
     if (_messages.isEmpty && _tools.isEmpty) {
       return ListView(
-        physics: NmScrollPhysics.bouncing,
+        physics: NmScrollPhysics.sheet,
         padding: const EdgeInsets.all(NmSpace.lg),
         children: [
           Center(
@@ -172,7 +172,7 @@ extension _ChatSheetViews on _ChatSheetState {
           },
           child: ListView(
             controller: _scrollController,
-            physics: NmScrollPhysics.bouncing,
+            physics: NmScrollPhysics.sheet,
             padding: const EdgeInsets.fromLTRB(20, NmSpace.md, 20, NmSpace.xl),
             children: [
               for (var i = 0; i < turns.length; i++)

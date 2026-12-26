@@ -87,7 +87,7 @@ extension _SettingsDialogs on _SettingsPageState {
               ),
               Flexible(
                 child: SingleChildScrollView(
-                  physics: NmScrollPhysics.bouncing,
+                  physics: NmScrollPhysics.sheet,
                   padding: const EdgeInsets.fromLTRB(
                     NmSpace.lg,
                     NmSpace.md,

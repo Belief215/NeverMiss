@@ -87,6 +87,7 @@ class NmBottomSheet extends StatelessWidget {
     Color barrierColor = NmTokens.scrim,
     bool dismissible = true,
     Color? backgroundColor,
+    bool enableEdgeSwipeBack = true,
   }) {
     final topInset = MediaQuery.of(context).padding.top;
     return showModalBottomSheet<T>(
@@ -107,6 +108,16 @@ class NmBottomSheet extends StatelessWidget {
           180.0,
           double.infinity,
         );
+        final content = SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showHandle) const NmSheetDragHandle(),
+              Flexible(child: child),
+            ],
+          ),
+        );
         return Padding(
           padding: EdgeInsets.only(top: topInset, bottom: keyboard),
           child: ConstrainedBox(
@@ -121,16 +132,9 @@ class NmBottomSheet extends StatelessWidget {
                 boxShadow: NmTokens.shadowFloating,
               ),
               clipBehavior: Clip.antiAlias,
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (showHandle) const NmSheetDragHandle(),
-                    Flexible(child: child),
-                  ],
-                ),
-              ),
+              child: dismissible && enableEdgeSwipeBack
+                  ? NmEdgeSwipeBack(child: content)
+                  : content,
             ),
           ),
         );
@@ -138,7 +142,7 @@ class NmBottomSheet extends StatelessWidget {
     );
   }
 
-  /// 两段式吸附拖拽抽屉（如日程时间线半屏 0.65 ↔ 全屏 0.92）。
+  /// 两段式吸附拖拽抽屉（如日程时间线半屏 0.65 ↔ 全屏 0.92），支持下拉平滑收起关闭。
   static Future<T?> showDraggable<T>(
     BuildContext context, {
     required Widget Function(
@@ -166,38 +170,18 @@ class NmBottomSheet extends StatelessWidget {
       useSafeArea: false,
       sheetAnimationStyle: defaultAnimationStyle,
       constraints: const BoxConstraints(maxHeight: double.infinity),
-      builder: (ctx) {
-        final c = ctx.nmColors;
-        return Padding(
-          padding: EdgeInsets.only(top: topInset),
-          child: NmEdgeSwipeBack(
-            enabled: dismissible && enableEdgeSwipeBack,
-            child: DraggableScrollableSheet(
-              initialChildSize: initialChildSize,
-              minChildSize: minChildSize,
-              maxChildSize: maxChildSize,
-              snap: true,
-              snapSizes: snapSizes ?? [minChildSize, maxChildSize],
-              builder: (sheetCtx, scrollController) => Container(
-                decoration: BoxDecoration(
-                  color: backgroundColor ?? c.surfaceCard,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(NmTokens.sheetTopRadius),
-                  ),
-                  boxShadow: NmTokens.shadowFloating,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    if (showHandle) const NmSheetDragHandle(),
-                    Expanded(child: builder(sheetCtx, scrollController)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (ctx) => _NmDraggableSheetHost(
+        topInset: topInset,
+        initialChildSize: initialChildSize,
+        minChildSize: minChildSize,
+        maxChildSize: maxChildSize,
+        snapSizes: snapSizes,
+        showHandle: showHandle,
+        dismissible: dismissible,
+        backgroundColor: backgroundColor,
+        enableEdgeSwipeBack: enableEdgeSwipeBack,
+        builder: builder,
+      ),
     );
   }
 
@@ -253,6 +237,108 @@ class NmBottomSheet extends StatelessWidget {
   }
 }
 
+/// 两段式可吸附且支持下拉关闭的抽屉宿主。
+///
+/// 当 `dismissible` 为 true 时，底层 `minChildSize` 下探至 `0.0` 并保留两段吸附锚点；
+/// 用户从列表区持续下滑超过回弹中线后自动平滑收缩并在接近底部时弹出路由，
+/// 消除传统 `DraggableScrollableSheet` 卡死在半屏关不掉的问题。
+class _NmDraggableSheetHost extends StatefulWidget {
+  const _NmDraggableSheetHost({
+    required this.topInset,
+    required this.initialChildSize,
+    required this.minChildSize,
+    required this.maxChildSize,
+    required this.snapSizes,
+    required this.showHandle,
+    required this.dismissible,
+    required this.backgroundColor,
+    required this.enableEdgeSwipeBack,
+    required this.builder,
+  });
+
+  final double topInset;
+  final double initialChildSize;
+  final double minChildSize;
+  final double maxChildSize;
+  final List<double>? snapSizes;
+  final bool showHandle;
+  final bool dismissible;
+  final Color? backgroundColor;
+  final bool enableEdgeSwipeBack;
+  final Widget Function(BuildContext context, ScrollController scrollController)
+      builder;
+
+  @override
+  State<_NmDraggableSheetHost> createState() => _NmDraggableSheetHostState();
+}
+
+class _NmDraggableSheetHostState extends State<_NmDraggableSheetHost> {
+  bool _dismissed = false;
+
+  void _triggerDismiss() {
+    if (_dismissed || !mounted) return;
+    _dismissed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).maybePop();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.nmColors;
+    // 保留安全最小高度（>=22% 屏高，远大于拖拽条+标题栏），避免收缩到 0 时触发 RenderFlex 溢出；
+    // 一旦用户下拉越过收缩锚点即调用 maybePop 交给外层 BottomSheet 平滑滑出退场。
+    final effectiveMin = widget.dismissible
+        ? (widget.minChildSize * 0.45).clamp(0.22, 0.35)
+        : widget.minChildSize;
+    final rawSnaps = widget.snapSizes ?? [widget.minChildSize, widget.maxChildSize];
+    final filteredSnaps = [
+      for (final s in rawSnaps)
+        if (s > effectiveMin && s < widget.maxChildSize) s,
+    ]..sort();
+
+    return Padding(
+      padding: EdgeInsets.only(top: widget.topInset),
+      child: NmEdgeSwipeBack(
+        enabled: widget.dismissible && widget.enableEdgeSwipeBack,
+        child: NotificationListener<DraggableScrollableNotification>(
+          onNotification: (notification) {
+            if (widget.dismissible &&
+                notification.extent <= effectiveMin + 0.03) {
+              _triggerDismiss();
+              return true;
+            }
+            return false;
+          },
+          child: DraggableScrollableSheet(
+            initialChildSize: widget.initialChildSize,
+            minChildSize: effectiveMin,
+            maxChildSize: widget.maxChildSize,
+            snap: true,
+            snapSizes: filteredSnaps.isEmpty ? null : filteredSnaps,
+            builder: (sheetCtx, scrollController) => Container(
+              decoration: BoxDecoration(
+                color: widget.backgroundColor ?? c.surfaceCard,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(NmTokens.sheetTopRadius),
+                ),
+                boxShadow: NmTokens.shadowFloating,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  if (widget.showHandle) const NmSheetDragHandle(),
+                  Expanded(child: widget.builder(sheetCtx, scrollController)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 统一的底部抽屉顶部拖拽条（36×4 居中胶囊）。
 class NmSheetDragHandle extends StatelessWidget {
   const NmSheetDragHandle({super.key});
@@ -278,16 +364,19 @@ class NmSheetDragHandle extends StatelessWidget {
   }
 }
 
-/// 统一的抽屉头部栏：左侧标题与副标题，右侧自定义操作或 44×44 关闭按钮。
+/// 统一的抽屉头部栏：左侧标题与副标题，右侧可放业务主操作。
+///
+/// 抽屉已具备顶部拖拽条、下滑关闭、遮罩点击与双侧边缘侧滑返回，默认不渲染冗余 `×` 按钮
+/// （仅在显式 `showClose: true` 时显示，用于不可手势关闭的强模态）。
 class NmSheetHeader extends StatelessWidget {
   const NmSheetHeader({
     super.key,
     required this.title,
     this.subtitle,
     this.trailing,
-    this.showClose = true,
+    this.showClose = false,
     this.showDivider = true,
-    this.padding = const EdgeInsets.fromLTRB(20, 4, 12, 12),
+    this.padding = const EdgeInsets.fromLTRB(20, 4, 20, 12),
   });
 
   final String title;

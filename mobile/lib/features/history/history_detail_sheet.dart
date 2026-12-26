@@ -108,7 +108,7 @@ class _HistoryDetailSheetState extends State<HistoryDetailSheet> {
             top: false,
             child: ListView(
               controller: widget.scrollController,
-              physics: NmScrollPhysics.bouncing,
+              physics: NmScrollPhysics.sheet,
               padding: const EdgeInsets.fromLTRB(
                 NmSpace.lg,
                 NmSpace.md,

@@ -167,7 +167,7 @@ class _InsightDetailSheetState extends State<InsightDetailSheet> {
     return SafeArea(
       top: false,
       child: ListView(
-        physics: NmScrollPhysics.bouncing,
+        physics: NmScrollPhysics.sheet,
         padding: const EdgeInsets.all(NmSpace.md),
         children: [
           const Center(

@@ -211,7 +211,7 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
     }
 
     return ListView(
-      physics: NmScrollPhysics.bouncing,
+      physics: NmScrollPhysics.sheet,
       padding: const EdgeInsets.symmetric(horizontal: NmSpace.md),
       children: [
         for (final file in _files) _fileRow(file),
@@ -234,7 +234,7 @@ class _ReferenceFilePickerState extends State<ReferenceFilePicker> {
   Widget _skeleton() {
     final c = context.nmColors;
     return ListView(
-      physics: NmScrollPhysics.bouncing,
+      physics: NmScrollPhysics.sheet,
       padding: const EdgeInsets.symmetric(horizontal: NmSpace.md),
       children: [
         for (var i = 0; i < 4; i++)

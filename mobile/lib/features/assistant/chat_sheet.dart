@@ -147,12 +147,8 @@ class _ChatSheetState extends State<ChatSheet> {
   /// 流式增量可能每几十毫秒一次，每次都滚会抖动且抢走滚动权。
   Timer? _followTimer;
 
-  /// 提案执行中：禁用按钮、避免重复提交。
+  /// 正在生成文档提案。用于禁用按钮、避免重复提交。
   bool _generating = false;
-
-  /// 正在下载文件。用于把下载按钮切成进度态——此前点「下载」瞬间关抽屉，
-  /// 用户既看不到进度，也不知道是否真的成功了。
-  bool _downloading = false;
 
   /// 文件落盘服务。默认写入应用专属目录（无需存储权限）。
   final DownloadService _downloadService = DownloadService();
@@ -279,7 +275,7 @@ class _ChatSheetState extends State<ChatSheet> {
     );
   }
 
-  /// 聊天抽屉顶栏：历史 / 标题与状态 / 新建。
+  /// 聊天抽屉顶栏：左侧清晰收起入口（全屏抽屉无顶部遮罩），中间标题与状态，右侧历史与新建。
   Widget _header(BuildContext context) {
     final c = context.nmColors;
     return Column(
@@ -289,12 +285,10 @@ class _ChatSheetState extends State<ChatSheet> {
           child: Row(
             children: [
               IconButton(
-                onPressed: widget.onOpenHistory == null
-                    ? null
-                    : () => widget.onOpenHistory!(context),
-                icon: const Icon(Icons.history_rounded, size: 21),
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 26),
                 color: c.inkSecondary,
-                tooltip: '历史对话',
+                tooltip: '收起对话',
                 constraints: const BoxConstraints(
                   minWidth: NmTokens.touchTarget,
                   minHeight: NmTokens.touchTarget,
@@ -322,13 +316,24 @@ class _ChatSheetState extends State<ChatSheet> {
                   ],
                 ),
               ),
+              if (widget.onOpenHistory != null)
+                IconButton(
+                  onPressed: () => widget.onOpenHistory!(context),
+                  icon: const Icon(Icons.history_rounded, size: 21),
+                  color: c.inkSecondary,
+                  tooltip: '历史对话',
+                  constraints: const BoxConstraints(
+                    minWidth: 40,
+                    minHeight: NmTokens.touchTarget,
+                  ),
+                ),
               IconButton(
                 onPressed: _startNew,
                 icon: const Icon(Icons.add_rounded, size: 22),
                 color: c.brand,
                 tooltip: '新建对话',
                 constraints: const BoxConstraints(
-                  minWidth: NmTokens.touchTarget,
+                  minWidth: 40,
                   minHeight: NmTokens.touchTarget,
                 ),
               ),

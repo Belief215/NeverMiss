@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'nm_theme.dart';
 import 'nm_tokens.dart';
 
 /// 长按上下文菜单的一项。
@@ -43,6 +45,7 @@ class NmContextMenu {
     required List<NmMenuItem> items,
     double width = 168,
   }) {
+    HapticFeedback.mediumImpact();
     final overlay = Overlay.of(context);
     final overlayBox = overlay.context.findRenderObject() as RenderBox?;
     final overlaySize = overlayBox?.size ?? MediaQuery.of(context).size;
@@ -123,29 +126,24 @@ class _MenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.nmColors;
     return Material(
       color: Colors.transparent,
       child: Container(
         width: width,
         padding: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
-          color: NmTokens.bgCard,
+          color: c.surfaceElevated,
           borderRadius: BorderRadius.circular(NmTokens.radiusLg),
-          border: Border.all(color: NmTokens.borderSoft),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x1F0F172A),
-              offset: Offset(0, 8),
-              blurRadius: 24,
-            ),
-          ],
+          border: Border.all(color: c.borderHairline),
+          boxShadow: NmTokens.shadowFloating,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             for (var i = 0; i < items.length; i++) ...[
               if (i > 0)
-                const Divider(height: 1, thickness: 1, color: NmTokens.borderSoft),
+                Divider(height: 1, thickness: 1, color: c.divider),
               InkWell(
                 onTap: () {
                   // 先关闭菜单，再执行动作——否则动作若打开新页面，
@@ -162,8 +160,8 @@ class _MenuCard extends StatelessWidget {
                         items[i].icon,
                         size: 18,
                         color: items[i].destructive
-                            ? NmTokens.red600
-                            : NmTokens.textSecondary,
+                            ? c.danger
+                            : c.inkSecondary,
                       ),
                       const SizedBox(width: 12),
                       Text(
@@ -171,8 +169,8 @@ class _MenuCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 14,
                           color: items[i].destructive
-                              ? NmTokens.red600
-                              : NmTokens.textPrimary,
+                              ? c.danger
+                              : c.inkPrimary,
                         ),
                       ),
                     ],

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../models/nm_models.dart';
 import '../../ui/nm_bottom_sheet.dart';
-import '../../ui/nm_motion.dart';
 import '../../ui/nm_state.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
@@ -60,39 +59,11 @@ class _TimelineSheetState extends State<TimelineSheet> {
   }
 
   Widget _header() {
-    final c = context.nmColors;
     return NmSheetHeader(
       title: widget.dateDisplay,
-      subtitle: '今天共有 ${widget.tasks.length} 项行程',
-      trailing: widget.tasks.isEmpty
-          ? null
-          : NmPressable(
-              soft: true,
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('已同步至系统日历')),
-                );
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: c.brandSoft,
-                  borderRadius: BorderRadius.circular(NmTokens.radiusPill),
-                  border: Border.all(color: c.brandBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.sync_rounded, size: 14, color: c.brand),
-                    const SizedBox(width: 4),
-                    Text(
-                      '同步日历',
-                      style: NmTextStyles.label.copyWith(color: c.brand),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      subtitle: widget.tasks.isEmpty
+          ? '当天暂无安排'
+          : '当天共有 ${widget.tasks.length} 项行程',
     );
   }
 
@@ -103,7 +74,7 @@ class _TimelineSheetState extends State<TimelineSheet> {
         top: false,
         child: ListView(
           controller: controller,
-          physics: NmScrollPhysics.bouncing,
+          physics: NmScrollPhysics.sheet,
           padding: const EdgeInsets.fromLTRB(20, 48, 20, 32),
           children: const [
             NmStateView.empty(
@@ -120,7 +91,7 @@ class _TimelineSheetState extends State<TimelineSheet> {
       top: false,
       child: ListView(
         controller: controller,
-        physics: NmScrollPhysics.bouncing,
+        physics: NmScrollPhysics.sheet,
         padding: const EdgeInsets.fromLTRB(NmSpace.md, NmSpace.md, NmSpace.md, NmSpace.xl),
         children: [
           Stack(

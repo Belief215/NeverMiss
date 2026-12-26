@@ -158,6 +158,32 @@ void main() {
       expect(dismissed, isTrue, reason: '左边缘右滑过阈值应关闭当前窗口');
     });
 
+    testWidgets('从右边缘左滑超过阈值同样触发关闭（右手单手操作支持）', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      var dismissed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: NmTheme.light(),
+          home: Scaffold(
+            body: NmEdgeSwipeBack(
+              onDismiss: () => dismissed = true,
+              child: const SizedBox.expand(
+                child: Center(child: Text('抽屉内容')),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // 从右边缘（x=380）向左滑动超过 28% 屏宽（>110px）
+      await tester.dragFrom(const Offset(380, 400), const Offset(-150, 0));
+      await tester.pumpAndSettle();
+      expect(dismissed, isTrue, reason: '右边缘左滑过阈值应关闭当前窗口');
+    });
+
     testWidgets('多次未达阈值松手回弹不累积 listener 且销毁无泄漏', (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -243,10 +269,18 @@ void main() {
       await tester.tap(find.text('打开紧凑抽屉'));
       await tester.pumpAndSettle();
       expect(find.byType(NmSheetDragHandle), findsOneWidget);
+      expect(find.byType(NmEdgeSwipeBack), findsOneWidget);
       expect(find.text('紧凑抽屉内容'), findsOneWidget);
+
+      // 紧凑抽屉同样支持左边缘侧滑返回关闭
+      final sheetY = tester.getCenter(find.text('紧凑抽屉内容')).dy;
+      await tester.dragFrom(Offset(10, sheetY), const Offset(160, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('紧凑抽屉内容'), findsNothing);
     });
 
-    testWidgets('TimelineSheet 走统一可吸附抽屉并渲染行程与同步按钮', (tester) async {
+    testWidgets('TimelineSheet 无冗余关闭叉号与假同步按钮，且支持从内容区下拉关闭',
+        (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -280,10 +314,23 @@ void main() {
       await tester.tap(find.text('打开时间线'));
       await tester.pumpAndSettle();
       expect(find.byType(NmSheetHeader), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsNothing,
+          reason: '可手势关闭的抽屉不再显示冗余关闭叉号');
       expect(find.text('12月25日'), findsOneWidget);
       expect(find.text('评审 M4-2a 设计与手势规范'), findsOneWidget);
-      expect(find.text('同步日历'), findsOneWidget);
+      expect(find.text('同步日历'), findsNothing,
+          reason: '不得保留未接通系统日历的假同步按钮');
       expect(tester.takeException(), isNull);
+
+      // 从列表内容区大幅向下拖拽，应可平滑收起并关闭抽屉（不卡死在半屏）
+      await tester.fling(
+        find.text('评审 M4-2a 设计与手势规范'),
+        const Offset(0, 520),
+        1200,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('评审 M4-2a 设计与手势规范'), findsNothing,
+          reason: '两段吸附抽屉从内容区下滑应能完整关闭');
     });
 
     testWidgets('NmDialog.prompt 支持输入提交与取消返回 null', (tester) async {
@@ -386,6 +433,8 @@ void main() {
         expect(find.text('专属助理'), findsOneWidget);
         expect(find.text('今天任务优先级梳理'), findsOneWidget);
         expect(find.text('问点什么…'), findsOneWidget);
+        expect(find.byIcon(Icons.history_rounded), findsNothing,
+            reason: '会话列表主页底部不再重复摆放「历史对话」圆钮');
         expect(tester.takeException(), isNull);
         await tester.pump(const Duration(seconds: 12));
       }
