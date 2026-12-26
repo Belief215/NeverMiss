@@ -9,11 +9,13 @@
 </p>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Belief215/NeverMiss/ci.yml?branch=main&style=flat-square&label=CI&color=2563EB&labelColor=0F172A)](https://github.com/Belief215/NeverMiss/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-%E7%94%A8%E6%88%B7%E6%89%8B%E5%86%8C-2563EB?style=flat-square&labelColor=0F172A)](https://belief215.github.io/NeverMiss-docs/)
 [![Release](https://img.shields.io/badge/release-v0.1.0-2563EB?style=flat-square&labelColor=0F172A)](./CHANGELOG.md)
 [![Self-Hosted](https://img.shields.io/badge/deploy-Self--Hosted-1D4ED8?style=flat-square&labelColor=0F172A)](#定位与安全边界v010-开源自托管)
 [![License](https://img.shields.io/badge/license-Apache--2.0-334155?style=flat-square&labelColor=0F172A)](./LICENSE)
 
 <p>
+  <a href="https://belief215.github.io/NeverMiss-docs/"><strong>用户手册</strong></a> ·
   <a href="#界面预览纯合成演示数据">界面预览</a> ·
   <a href="#定位与安全边界v010-开源自托管">安全边界</a> ·
   <a href="#快速开始">快速开始</a> ·
@@ -213,6 +215,7 @@ NeverMiss/
 
 ## 文档与协作
 
+- 在线用户手册（部署 / Webhook / 飞书 / 配置 / 安全 / FAQ）：[https://belief215.github.io/NeverMiss-docs/](https://belief215.github.io/NeverMiss-docs/)（独立文档站源码：[Belief215/NeverMiss-docs](https://github.com/Belief215/NeverMiss-docs)）
 - 版本记录：[`CHANGELOG.md`](./CHANGELOG.md)
 - 安全策略与自托管部署检查：[`SECURITY.md`](./SECURITY.md)
 - 贡献与分支规范：[`CONTRIBUTING.md`](./CONTRIBUTING.md)
