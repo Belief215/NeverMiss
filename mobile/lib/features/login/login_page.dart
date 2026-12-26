@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../api/nm_api.dart';
 import '../../core/auth_store.dart';
 import '../../core/nm_client.dart';
+import '../../ui/nm_server_dialog.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
+import 'login_server_entry.dart';
 
 /// 登录页（T3+T4：开源自托管手机号 + 密码登录，延续 Calm Signal Workbench 语义色板）。
 ///
@@ -97,6 +99,18 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<void> _openServerDialog() async {
+    final outcome = await NmServerDialog.show(
+      context,
+      client: widget.client,
+      isLoggedIn: false,
+    );
+    if (!mounted || outcome == null) return;
+    setState(() {
+      if (outcome.changed) _error = '';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.nmColors;
@@ -104,6 +118,7 @@ class _LoginPageState extends State<LoginPage> {
       center: true,
       child: Padding(
         padding: EdgeInsets.only(
+          top: NmSpace.md,
           bottom: MediaQuery.viewInsetsOf(context).bottom * 0.28,
         ),
         child: Column(
@@ -257,7 +272,12 @@ class _LoginPageState extends State<LoginPage> {
                 ],
               ),
             ),
-            const SizedBox(height: NmSpace.lg),
+            const SizedBox(height: NmSpace.md),
+            LoginServerEntry(
+              disabled: _loading,
+              onTap: _openServerDialog,
+            ),
+            const SizedBox(height: NmSpace.md),
             Text(
               '自托管工作区 · 联系管理员开通账号',
               style: NmTextStyles.caption.copyWith(color: c.inkPlaceholder),

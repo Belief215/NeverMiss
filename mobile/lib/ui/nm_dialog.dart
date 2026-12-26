@@ -155,16 +155,18 @@ class _NmDialogFrame extends StatelessWidget {
                         const SizedBox(height: NmSpace.md),
                         content!,
                       ],
-                      const SizedBox(height: NmSpace.lg),
-                      SizedBox(
-                        width: double.infinity,
-                        child: Wrap(
-                          alignment: WrapAlignment.end,
-                          spacing: NmSpace.xs,
-                          runSpacing: NmSpace.xs,
-                          children: actions,
+                      if (actions.isNotEmpty) ...[
+                        const SizedBox(height: NmSpace.lg),
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: NmSpace.xs,
+                            runSpacing: NmSpace.xs,
+                            children: actions,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

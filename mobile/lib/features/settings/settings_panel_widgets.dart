@@ -96,6 +96,7 @@ extension _SettingsPanelWidgets on _SettingsPageState {
 
   /// 快捷入口行。
   Widget _quickLink({
+    Key? key,
     required IconData icon,
     required Color iconColor,
     required Color iconBg,
@@ -107,6 +108,7 @@ extension _SettingsPanelWidgets on _SettingsPageState {
   }) {
     final c = context.nmColors;
     return InkWell(
+      key: key,
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 64),

@@ -89,6 +89,21 @@ class AuthStore {
     return user.isNotEmpty && '${user['accountId'] ?? ''}' == accountId;
   }
 
+  /// 生成当前完整登录态的只读快照，供切换服务器持久化失败时无损回滚。
+  Future<Map<String, dynamic>?> snapshotLoginUser() async {
+    if (!await hasLoginUser()) return null;
+    final prefs = await SharedPreferences.getInstance();
+    final current = await userInfo();
+    return <String, dynamic>{
+      ...current,
+      'accountId': prefs.getString(_kAccountId) ?? '${current['accountId'] ?? ''}',
+      'mobile': prefs.getString(_kMobile) ?? '${current['mobile'] ?? ''}',
+      'nickname': prefs.getString(_kNickname) ?? '${current['nickname'] ?? ''}',
+      'token': prefs.getString(_kToken) ?? '${current['token'] ?? ''}',
+      'tokenType': prefs.getString(_kTokenType) ?? '${current['tokenType'] ?? 'Bearer'}',
+    };
+  }
+
   /// 保存登录结果。对应 `saveLoginUser()`：accountId 缺失即视为无效响应。
   Future<bool> saveLoginUser(Map<String, dynamic> user) async {
     final accountId = '${user['accountId'] ?? ''}';
@@ -124,6 +139,13 @@ class AuthStore {
     // 短暂出现在新账号界面上（跨账号数据泄漏）。
     PageCache.setAccount(accountId);
     return true;
+  }
+
+  /// 仅测试用：重置内存缓存以模拟进程冷重启重新读盘。
+  void clearMemoryForTest() {
+    _cachedUser = const {};
+    _cachedAccountId = '';
+    _loaded = false;
   }
 
   Future<void> clearLoginUser() async {

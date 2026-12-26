@@ -10,8 +10,10 @@ import '../../core/download_service.dart';
 import '../../core/nm_client.dart';
 import '../../core/page_cache.dart';
 import '../../core/preferences_store.dart';
+import '../../core/server_config_store.dart';
 import '../../ui/nm_bottom_sheet.dart';
 import '../../ui/nm_motion.dart';
+import '../../ui/nm_server_dialog.dart';
 import '../../ui/nm_tokens.dart';
 import '../../ui/nm_widgets.dart';
 
@@ -244,6 +246,8 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           _header(),
           _accountCard(),
+          const SizedBox(height: NmSpace.xl),
+          _serverPanel(),
           const SizedBox(height: NmSpace.xl),
           _aiPreferencePanel(),
           const SizedBox(height: NmSpace.xl),

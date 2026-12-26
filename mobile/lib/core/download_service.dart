@@ -51,6 +51,34 @@ class DownloadService {
   DownloadService({Dio? dio})
       : _dio = dio ?? Dio(BaseOptions(followRedirects: false));
 
+  static CancelToken _sessionDownloadToken = CancelToken();
+
+  /// 取消所有在途文件下载并重建会话令牌（切换服务器前调用）。
+  static void cancelActiveDownloads([String reason = 'server_changed']) {
+    if (!_sessionDownloadToken.isCancelled) {
+      _sessionDownloadToken.cancel(reason);
+    }
+    _sessionDownloadToken = CancelToken();
+  }
+
+  static CancelToken _bindCancelToken(CancelToken? caller) {
+    if (caller == null) return _sessionDownloadToken;
+    final combined = CancelToken();
+    void link(CancelToken source) {
+      if (source.isCancelled) {
+        if (!combined.isCancelled) combined.cancel(source.cancelError?.error);
+        return;
+      }
+      source.whenCancel.then((err) {
+        if (!combined.isCancelled) combined.cancel(err.error);
+      });
+    }
+
+    link(caller);
+    link(_sessionDownloadToken);
+    return combined;
+  }
+
   final Dio _dio;
 
   /// 默认下载目录（应用专属）。
@@ -119,7 +147,7 @@ class DownloadService {
           validateStatus: (_) => true,
         ),
         onReceiveProgress: onProgress,
-        cancelToken: cancelToken,
+        cancelToken: _bindCancelToken(cancelToken),
       );
       final status = response.statusCode ?? 0;
       if (status >= 300 && status < 400) {
