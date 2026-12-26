@@ -53,7 +53,7 @@
 | **登录鉴权** | 默认启用 **BCrypt 密码登录**（`sys_account.password_hash`），免密演示开关（`NEVERMISS_AUTH_PASSWORDLESS_DEMO_ENABLED`）默认严格关闭；所有鉴权失败统一返回 HTTP `401` 防账号枚举，并开启对端 IP + 手机号双维度限流（超限返回 HTTP `429` + `Retry-After`）。 |
 | **通用 Webhook** | `POST /webhooks/inbound/{sourceKey}` 采用前置流式限长拦截（默认 256 KB，超限返回 HTTP `413`）与常量时间 HMAC-SHA256 防重放验签；签名密钥经 **AES-256-GCM 静态加密落库**（`NEVERMISS_WEBHOOK_SECRET_ENCRYPTION_KEY`）。**当前仅支持 `text` 文本消息**，外部附件自动下载链路尚未开放（传入附件类型返回 HTTP `400`）。 |
 | **后端隔离与日志** | AI 死信管理 `/api/admin/**` 与助理只读工具 `/internal/**` 均受 `X-Service-Token` 双向 fail-closed 鉴权；MyBatis SQL 明文日志默认关闭（`NoLoggingImpl`）；历史无鉴权 `/ws/**`、`/group/**` 路由已关闭；CORS / Actuator / Swagger 默认 fail-closed。 |
-| **移动端分发与连接** | Android Release 构建禁用 debug 签名回退，强制使用外部 keystore（`mobile/android/key.properties` 或 `NEVERMISS_KEYSTORE_*` 环境变量）；支持在 App 内（登录页 / 设置页）直接配置自托管服务器地址，内置方案 A 代码级全出站护栏（公网与非 IP 主机名禁止明文 `http://`、绝不忽略证书错误、切服自动清登录态与缓存）；401 令牌过期自动清理登录态并回退登录页。 |
+| **移动端分发与连接** | Android Release 构建禁用 debug 签名回退，强制使用外部 keystore（`mobile/android/key.properties` 或 `NEVERMISS_KEYSTORE_*` 环境变量）；支持在 App 内（登录页 / 设置页）直接配置自托管服务器地址，内置代码级全出站安全护栏（公网与非 IP 主机名禁止明文 `http://`、绝不忽略证书错误、切服自动清登录态与缓存）；401 令牌过期自动清理登录态并回退登录页。 |
 | **当前非目标（V1.1+ 规划）** | ① 不包含公网多用户自助注册 / 短信验证码 / 找回密码体系（账号与密码哈希由自托管管理员维护）；② 暂不支持子路径反向代理（需部署在根路径 `scheme://host[:port]`）；③ MinIO 文件下载当前直连后端签发的 `MINIO_ENDPOINT` 预签名地址（须对手机可达且满足协议护栏），后端文件流代理规划在 V1.1；④ 大规模高并发性能优化（列表 N+1 批量聚合、Redis Stream PEL 巡检回收、AI 客户端连接池复用等 T5 项）规划在 V1.1 迭代。 |
 
 ## 三端架构
@@ -229,6 +229,10 @@ NeverMiss/
 - 版本记录：[`CHANGELOG.md`](./CHANGELOG.md)
 - 安全策略与自托管部署检查：[`SECURITY.md`](./SECURITY.md)
 - 贡献与分支规范：[`CONTRIBUTING.md`](./CONTRIBUTING.md)
+
+## 友情链接
+
+- **[LINUX DO](https://linux.do)** — 新的理想型社区
 
 ## License
 

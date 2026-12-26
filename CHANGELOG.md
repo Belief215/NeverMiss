@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - 新增 `ServerSwitchCoordinator` 防崩溃窗口切服协调器（取消在途 HTTP/SSE/下载 → 清理旧 JWT / `PageCache.clearAll()` / 图片缓存 / 内存偏好 → 持久化新 origin → 切换 `baseUrl` → 回登录页，持久化失败自动回滚；同 origin 保存不退出登录）。
 
 ### Security
-- **移动端方案 A 全出站明文护栏与跨服命名空间隔离（PR #20, #21）**：
+- **移动端代码级全出站明文护栏与跨服命名空间隔离（PR #20, #21）**：
   - `NmClient.request()`、SSE `NmClient.stream()`、`DownloadService.download()` 与 `checkHealth()` 统一过 `ServerUrlValidator` 且强制 `followRedirects: false` 拦截 `3xx`；公网与非 IP 主机名（含 `*.local`/`nas.lan`/`minio`）走 `http://` 一律拒绝且无绕过开关，绝不提供忽略 TLS 证书错误选项。
   - Android 新增 `network_security_config.xml`（`base-config cleartextTrafficPermitted="true"` 配合 App 层全出站强护栏兼容私网/Tailscale CIDR），iOS `Info.plist` 启用 `NSAllowsLocalNetworking=true`（禁用 `NSAllowsArbitraryLoads`）。
   - `PreferencesStore` 与 `DownloadPreferencesStore` 升级为 `origin 哈希 + accountId` 双维度命名空间（`v2`），默认服首次缺失 `v2` 时一次性回退读取并迁移清理旧 `v1` 键，实现存量升级零丢失、不掉登录与跨服隔离。
