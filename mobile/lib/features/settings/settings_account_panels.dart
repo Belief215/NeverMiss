@@ -200,6 +200,34 @@ extension _SettingsAccountPanels on _SettingsPageState {
     );
   }
 
+  /// 服务器地址面板（展示完整 origin、来源与明文提示；切换前明示将退出当前账号）。
+  Widget _serverPanel() {
+    final c = context.nmColors;
+    final origin = ServerConfigStore.currentBaseUrl;
+    final isCustom = ServerConfigStore.isCustom;
+    final isCleartext = ServerConfigStore.isCleartext;
+    final sourceLabel = isCustom ? '自定义' : '默认';
+    final statusSuffix = isCleartext ? ' · 明文 http' : '';
+
+    return _panel(
+      title: '服务器连接',
+      desc: '当前设备连接的自托管服务端地址，切换服务器将退出当前账号。',
+      icon: Icons.dns_outlined,
+      children: [
+        _quickLink(
+          key: const ValueKey('settings-server-entry'),
+          first: true,
+          icon: isCleartext ? Icons.warning_amber_rounded : Icons.dns_outlined,
+          iconColor: isCleartext ? c.warning : c.brand,
+          iconBg: isCleartext ? c.warningSoft : c.brandSoft,
+          title: '服务器地址（$sourceLabel$statusSuffix）',
+          desc: origin,
+          onTap: _editServerAddress,
+        ),
+      ],
+    );
+  }
+
   /// AI 阅读偏好面板。
   Widget _aiPreferencePanel() {
     return _panel(

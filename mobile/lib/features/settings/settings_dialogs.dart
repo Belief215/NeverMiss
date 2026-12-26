@@ -1,6 +1,25 @@
 part of 'settings_page.dart';
 
 extension _SettingsDialogs on _SettingsPageState {
+  /// 修改服务器地址（复用 [NmServerDialog]；已登录切服前明示将退出账号并回登录页）。
+  Future<void> _editServerAddress() async {
+    final outcome = await NmServerDialog.show(
+      context,
+      client: widget.client,
+      isLoggedIn: true,
+      onSwitchedToLogin: () async {
+        widget.onLoggedOut();
+      },
+    );
+    if (!mounted || outcome == null) return;
+    _update(() {});
+    if (!outcome.changed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('服务器地址未变化，保持当前登录状态')),
+      );
+    }
+  }
+
   /// 设置下载位置（M4-2b：纳入 `NmDialog.show` 统一居中模态规范）。
   ///
   /// 文本控制器由私有 StatefulWidget 持有，避免退场动画未完成前提前 dispose。

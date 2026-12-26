@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'core/auth_store.dart';
+import 'core/download_preferences_store.dart';
 import 'core/nm_client.dart';
 import 'core/page_cache.dart';
 import 'core/preferences_store.dart';
@@ -83,6 +84,14 @@ class _BootstrapState extends State<_Bootstrap> {
     }
   }
 
+  void _handleLoggedOut() {
+    if (!mounted) return;
+    widget.navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    if (_loggedIn != false) {
+      setState(() => _loggedIn = false);
+    }
+  }
+
   Future<void> _check() async {
     await ServerConfigStore.warmUp();
     _client.setBaseUrl(ServerConfigStore.currentBaseUrl);
@@ -90,8 +99,11 @@ class _BootstrapState extends State<_Bootstrap> {
 
     if (logged) {
       // 必须先预热缓存与本机偏好，再显示工作台，避免首帧闪空或开关重播动画。
+      final accountId = AuthStore.instance.accountIdSync;
+      PageCache.setAccount(accountId ?? '');
       await PageCache.warmUp(CacheKeys.warmUp);
-      await PreferencesStore.warmUp(AuthStore.instance.accountIdSync);
+      await PreferencesStore.warmUp(accountId);
+      await DownloadPreferencesStore.warmUp(accountId);
     }
 
     if (!mounted) return;
@@ -108,7 +120,7 @@ class _BootstrapState extends State<_Bootstrap> {
     }
     return WorkspaceShell(
       client: _client,
-      onLoggedOut: () => setState(() => _loggedIn = false),
+      onLoggedOut: _handleLoggedOut,
     );
   }
 }

@@ -129,6 +129,18 @@ class PageCache {
     _memory.removeWhere((k, _) => k.startsWith(prefix));
     _hydrated.removeWhere((k) => k.startsWith(prefix));
   }
+
+  /// 清空本机所有账号的页面缓存（切换服务器时调用，杜绝跨服同 accountId 缓存串读）。
+  static Future<void> clearAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    final prefix = '$_prefix:';
+    for (final key in prefs.getKeys().where((k) => k.startsWith(prefix)).toList()) {
+      await prefs.remove(key);
+    }
+    _memory.clear();
+    _hydrated.clear();
+    _scope = 'anon';
+  }
 }
 
 /// 各页面缓存项的键名。
