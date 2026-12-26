@@ -4,6 +4,7 @@ import 'core/auth_store.dart';
 import 'core/nm_client.dart';
 import 'core/page_cache.dart';
 import 'core/preferences_store.dart';
+import 'core/server_config_store.dart';
 import 'features/assistant/assistant_page.dart';
 import 'features/groups/groups_page.dart';
 import 'features/history/history_page.dart';
@@ -83,6 +84,8 @@ class _BootstrapState extends State<_Bootstrap> {
   }
 
   Future<void> _check() async {
+    await ServerConfigStore.warmUp();
+    _client.setBaseUrl(ServerConfigStore.currentBaseUrl);
     final logged = await AuthStore.instance.hasLoginUser();
 
     if (logged) {

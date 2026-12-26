@@ -3,8 +3,13 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../core/auth_store.dart';
-import '../core/runtime_config.dart';
 import 'nm_exception.dart';
+import 'server_config_store.dart';
+import 'server_health_checker.dart';
+import 'server_url_validator.dart';
+
+export 'server_health_checker.dart' show ServerHealthResult;
+export 'server_url_validator.dart' show ServerUrlException, ServerUrlValidator;
 
 /// Mirrors `frontend/src/utils/request.js`.
 ///
@@ -27,21 +32,105 @@ class NmClient {
     AuthStore? authStore,
     this.onUnauthorized,
   })  : _authStore = authStore ?? AuthStore.instance,
-        _dio = dio ??
-            Dio(BaseOptions(
-              baseUrl: RuntimeConfig.apiBaseUrl,
-              connectTimeout: const Duration(seconds: 5),
-              receiveTimeout: const Duration(seconds: 30),
-              headers: const {'Content-Type': 'application/json'},
-              // We inspect status ourselves so non-2xx can carry the server's
-              // own `msg` instead of a generic Dio error string.
-              validateStatus: (_) => true,
-            ));
+        _dio = _configureDio(dio);
+
+  static Dio _configureDio(Dio? injected) {
+    if (injected == null) {
+      return Dio(
+        BaseOptions(
+          baseUrl: ServerConfigStore.currentBaseUrl,
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 30),
+          followRedirects: false,
+          headers: const {'Content-Type': 'application/json'},
+          // We inspect status ourselves so non-2xx can carry the server's
+          // own `msg` instead of a generic Dio error string.
+          validateStatus: (_) => true,
+        ),
+      );
+    }
+    if (injected.options.baseUrl.isEmpty) {
+      injected.options.baseUrl = ServerConfigStore.currentBaseUrl;
+    }
+    injected.options.followRedirects = false;
+    return injected;
+  }
 
   final Dio _dio;
   final AuthStore _authStore;
   final Future<void> Function()? onUnauthorized;
   bool _handlingUnauthorized = false;
+  CancelToken _sessionCancelToken = CancelToken();
+
+  /// 当前生效的服务器根地址（`baseUrl`）。
+  String get baseUrl => _dio.options.baseUrl;
+
+  /// 更新当前客户端目标服务器地址（经方案 A 护栏校验并规范化，
+  /// 同时对普通 [request] 与流式 [stream] 立即生效）。
+  String setBaseUrl(String rawUrl) {
+    final normalized = ServerUrlValidator.validateOrigin(rawUrl);
+    _dio.options.baseUrl = normalized;
+    return normalized;
+  }
+
+  /// 取消当前会话所有在途请求与 SSE 流，并生成新的会话令牌（供切服前调用）。
+  void cancelActiveRequests([String reason = 'server_changed']) {
+    if (!_sessionCancelToken.isCancelled) {
+      _sessionCancelToken.cancel(reason);
+    }
+    _sessionCancelToken = CancelToken();
+  }
+
+  /// 将调用方令牌与会话级令牌合并，确保切服时即便调用方自带 CancelToken 也能立即中断。
+  CancelToken _bindCancelToken(CancelToken? caller) {
+    if (caller == null) return _sessionCancelToken;
+    final combined = CancelToken();
+    void link(CancelToken source) {
+      if (source.isCancelled) {
+        if (!combined.isCancelled) combined.cancel(source.cancelError?.error);
+        return;
+      }
+      source.whenCancel.then((err) {
+        if (!combined.isCancelled) combined.cancel(err.error);
+      });
+    }
+
+    link(caller);
+    link(_sessionCancelToken);
+    return combined;
+  }
+
+  /// 手动探测候选服务器 `/actuator/health` 连通性（独立短超时、无凭据、不改当前地址）。
+  static Future<ServerHealthResult> checkHealth(
+    String candidateUrl, {
+    Dio? probeDio,
+    Duration timeout = ServerHealthChecker.defaultTimeout,
+  }) =>
+      ServerHealthChecker.check(
+        candidateUrl,
+        probeDio: probeDio,
+        timeout: timeout,
+      );
+
+  static final RegExp _schemeLikePath = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:');
+
+  /// 出站前统一校验实际目标 URL（拦截被篡改的 `baseUrl` 或绝对地址绕过）。
+  void _assertOutboundAllowed(String path) {
+    final trimmedPath = path.trim();
+    try {
+      if (_schemeLikePath.hasMatch(trimmedPath) ||
+          trimmedPath.startsWith('//')) {
+        ServerUrlValidator.validateOutboundUrl(trimmedPath);
+        return;
+      }
+      final origin = ServerUrlValidator.validateOrigin(_dio.options.baseUrl);
+      final normalizedPath =
+          trimmedPath.startsWith('/') ? trimmedPath : '/$trimmedPath';
+      ServerUrlValidator.validateOutboundUrl('$origin$normalizedPath');
+    } on ServerUrlException catch (e) {
+      throw NmException(e.message);
+    }
+  }
 
   /// Drops null (and, defensively, the literal strings "null"/"undefined"
   /// produced by buggy callers) while keeping empty strings and zero.
@@ -64,7 +153,9 @@ class NmClient {
     Map<String, dynamic>? params,
     Object? data,
     Map<String, String>? headers,
+    CancelToken? cancelToken,
   }) async {
+    _assertOutboundAllowed(path);
     final token = await _authStore.token();
     final isGet = method.toUpperCase() == 'GET';
 
@@ -74,8 +165,10 @@ class NmClient {
         path,
         queryParameters: isGet ? sanitizeQuery(params) : null,
         data: isGet ? null : data,
+        cancelToken: _bindCancelToken(cancelToken),
         options: Options(
           method: method.toUpperCase(),
+          followRedirects: false,
           headers: {
             if (token.isNotEmpty) 'Authorization': 'Bearer $token',
             ...?headers,
@@ -88,6 +181,10 @@ class NmClient {
 
     final status = response.statusCode ?? 0;
     final body = response.data;
+
+    if (status >= 300 && status < 400) {
+      throw NmException('服务器返回重定向（HTTP $status），已拦截');
+    }
 
     if (status == 401) {
       await _notifyUnauthorizedIfNeeded(path, sentToken: token);
@@ -156,6 +253,8 @@ class NmClient {
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
         return '请求超时，请检查网络';
+      case DioExceptionType.badCertificate:
+        return 'TLS 证书校验失败，请检查服务器 HTTPS 证书';
       case DioExceptionType.connectionError:
         return '无法连接到服务器';
       default:
@@ -171,24 +270,34 @@ class NmClient {
     required Object data,
     CancelToken? cancelToken,
   }) async {
+    _assertOutboundAllowed(path);
     final token = await _authStore.token();
-    final response = await _dio.post<ResponseBody>(
-      path,
-      data: jsonEncode(data),
-      cancelToken: cancelToken,
-      options: Options(
-        responseType: ResponseType.stream,
-        headers: {
-          'Accept': 'text/event-stream',
-          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
-        },
-        validateStatus: (_) => true,
-      ),
-    );
+    final Response<ResponseBody> response;
+    try {
+      response = await _dio.post<ResponseBody>(
+        path,
+        data: jsonEncode(data),
+        cancelToken: _bindCancelToken(cancelToken),
+        options: Options(
+          responseType: ResponseType.stream,
+          followRedirects: false,
+          headers: {
+            'Accept': 'text/event-stream',
+            if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+          },
+          validateStatus: (_) => true,
+        ),
+      );
+    } on DioException catch (e) {
+      throw NmException(_describeDioError(e));
+    }
     final status = response.statusCode ?? 0;
     if (status == 401) {
       await _notifyUnauthorizedIfNeeded(path, sentToken: token);
       throw NmException('登录已过期，请重新登录');
+    }
+    if (status >= 300 && status < 400) {
+      throw NmException('服务器返回重定向（HTTP $status），已拦截');
     }
     if (status < 200 || status >= 300) {
       throw NmException('HTTP $status');
