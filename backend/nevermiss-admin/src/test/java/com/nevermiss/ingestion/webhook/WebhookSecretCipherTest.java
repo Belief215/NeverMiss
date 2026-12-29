@@ -4,6 +4,8 @@ import com.nevermiss.common.BusinessException;
 import com.nevermiss.config.WebhookIngestionProperties;
 import org.junit.jupiter.api.Test;
 
+import java.util.Base64;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -39,15 +41,20 @@ class WebhookSecretCipherTest {
 
         WebhookSecretCipher keyA = cipherWithKey("master-key-alpha-0123456789abcdef0123456789");
         WebhookSecretCipher keyB = cipherWithKey("master-key-bravo-0123456789abcdef0123456789");
-        String enc = keyA.encrypt("whsec_secret_payload_1234567890");
 
-        // 错误主密钥解密失败（GCM tag 校验不通过）
-        assertEquals(500, assertThrows(BusinessException.class, () -> keyB.decrypt(enc)).getCode());
+        // 连续多轮覆盖随机 IV / GCM tag，避免仅篡改 Base64 末尾未使用填充位导致 1/16 偶发不抛错
+        for (int i = 0; i < 64; i++) {
+            String enc = keyA.encrypt("whsec_secret_payload_1234567890");
 
-        // 篡改密文解密失败
-        char last = enc.charAt(enc.length() - 2);
-        String tampered = enc.substring(0, enc.length() - 2) + (last == 'A' ? 'B' : 'A') + enc.charAt(enc.length() - 1);
-        assertEquals(500, assertThrows(BusinessException.class, () -> keyA.decrypt(tampered)).getCode());
+            // 错误主密钥解密失败（GCM tag 校验不通过）
+            assertEquals(500, assertThrows(BusinessException.class, () -> keyB.decrypt(enc)).getCode());
+
+            // 字节级篡改密文主体与末尾 GCM tag 均必须稳定失败
+            String tamperedBody = flipEncodedByte(enc, 12);
+            String tamperedTag = flipEncodedByte(enc, -1);
+            assertEquals(500, assertThrows(BusinessException.class, () -> keyA.decrypt(tamperedBody)).getCode());
+            assertEquals(500, assertThrows(BusinessException.class, () -> keyA.decrypt(tamperedTag)).getCode());
+        }
     }
 
     @Test
@@ -56,6 +63,13 @@ class WebhookSecretCipherTest {
         String legacyPlaintext = "whsec_legacy_pre_t2_plaintext";
         assertFalse(WebhookSecretCipher.isEncrypted(legacyPlaintext));
         assertEquals(legacyPlaintext, cipher.decrypt(legacyPlaintext));
+    }
+
+    private static String flipEncodedByte(String encrypted, int index) {
+        byte[] decoded = Base64.getDecoder().decode(encrypted.substring(WebhookSecretCipher.CIPHER_PREFIX.length()));
+        int target = index < 0 ? decoded.length + index : index;
+        decoded[target] ^= 0x01;
+        return WebhookSecretCipher.CIPHER_PREFIX + Base64.getEncoder().encodeToString(decoded);
     }
 
     private static WebhookSecretCipher cipherWithKey(String key) {
